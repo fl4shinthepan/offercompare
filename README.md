@@ -7,7 +7,7 @@
 OfferCompare is an **educational planning tool**. All results are estimates based on what the user enters. It is not an official financial aid service and does not give financial advice.
 
 **Live app:** _not deployed yet (Phase 9)_
-**Repository:** _public GitHub URL added once the repository is created_
+**Repository:** https://github.com/fl4shinthepan/offercompare
 
 ---
 
