@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+/*
+ * OfferCompare design tokens.
+ * Tailwind v4 reads these @theme values and generates utility classes,
+ * e.g. --color-navy-900 becomes `bg-navy-900`, `text-navy-900`, etc.
+ */
+@theme inline {
+  --font-sans: var(--font-inter);
+
+  --color-navy-950: #0a1628;
+  --color-navy-900: #0f1f3a;
+  --color-navy-800: #1a2e52;
+  --color-navy-700: #26406b;
+
+  --color-teal-700: #2c6e6a;
+  --color-teal-600: #3a8580;
+  --color-teal-500: #4f9d96;
+  --color-teal-100: #dcefed;
+  --color-teal-50: #eef7f6;
+
+  --color-canvas: #f7f8fa;
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-slate-800);
+}

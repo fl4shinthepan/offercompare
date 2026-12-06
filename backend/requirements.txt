@@ -1,0 +1,4 @@
+# Runtime dependencies installed by Vercel for the FastAPI deployment.
+fastapi>=0.115
+pydantic>=2.9
+python-dotenv>=1.0
