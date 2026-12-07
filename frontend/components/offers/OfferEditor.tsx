@@ -683,7 +683,7 @@ export default function OfferEditor({ schoolId }: { schoolId: string }) {
           </table>
           <p className="mt-4 text-xs text-slate-500">
             All figures are your own estimates. Totals, net cost and funding gap
-            will be calculated from these amounts.
+            are calculated when you save and shown on the school page.
           </p>
         </section>
 

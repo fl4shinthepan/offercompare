@@ -11,15 +11,23 @@ import {
   type Costs,
   type Offer,
 } from "@/lib/api/offers";
+import { getSummary, type FinancialSummary } from "@/lib/api/summary";
 import { formatMoney } from "@/lib/format";
 import { COST_SCOPE_LABELS, isExcluded } from "@/lib/cost-scope";
 import ErrorMessage from "@/components/ui/ErrorMessage";
 import LoadingState from "@/components/ui/LoadingState";
+import CostTotals from "@/components/offers/CostTotals";
 
 type State =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; offer: Offer | null; costs: Costs };
+  | {
+      kind: "ready";
+      offer: Offer | null;
+      costs: Costs;
+      // null if the calculation request failed; the saved amounts still show.
+      summary: FinancialSummary | null;
+    };
 
 function Detail({
   label,
@@ -44,8 +52,14 @@ export default function OfferSummary({ schoolId }: { schoolId: string }) {
   const editHref = `/schools/${schoolId}/offer`;
 
   useEffect(() => {
-    Promise.all([getOffer(schoolId), getCosts(schoolId)])
-      .then(([offer, costs]) => setState({ kind: "ready", offer, costs }))
+    Promise.all([
+      getOffer(schoolId),
+      getCosts(schoolId),
+      getSummary(schoolId).catch(() => null),
+    ])
+      .then(([offer, costs, summary]) =>
+        setState({ kind: "ready", offer, costs, summary }),
+      )
       .catch((err) => {
         if (!(err instanceof ApiError && err.status === 401)) {
           setState({
@@ -64,7 +78,7 @@ export default function OfferSummary({ schoolId }: { schoolId: string }) {
       </div>
     );
 
-  const { offer, costs } = state;
+  const { offer, costs, summary } = state;
 
   if (!offer) {
     return (
@@ -216,8 +230,15 @@ export default function OfferSummary({ schoolId }: { schoolId: string }) {
           </table>
           <p className="mt-3 text-xs text-slate-500">
             “—” means not entered yet (unknown), which is different from $0.
-            Totals and net cost will be calculated from these amounts.
           </p>
+          {summary ? (
+            <CostTotals summary={summary} />
+          ) : (
+            <p className="mt-4 text-sm text-amber-800">
+              Totals couldn&apos;t be calculated right now. Reload the page to
+              try again.
+            </p>
+          )}
         </>
       ) : (
         <p className="mt-1 text-sm text-slate-600">

@@ -20,8 +20,9 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 | 3 | Law school management (CRUD) | ✅ Done |
 | 3.5 | Law school directory: search + autofill, school-color badges | ✅ Done |
 | 4 | Financial offer entry (scholarship details, Year 1–3 costs) | ✅ Done |
-| 5 | Python financial calculations | ⏳ Next |
-| 6 | Side-by-side comparison | — |
+| 4.5 | Published cost-of-attendance prefill; tuition-only / living-only option | ✅ Done |
+| 5 | Python financial calculations (`Decimal`) | ✅ Done |
+| 6 | Side-by-side comparison | ⏳ Next |
 | 7 | Scholarship scenarios | — |
 | 8 | Testing and refinement | — |
 | 9 | GitHub + Vercel deployment | — |
@@ -308,11 +309,12 @@ Interactive docs (when the backend is running): http://localhost:8000/api/docs. 
 | GET | `/api/schools/{id}` | One school | `404` if missing **or owned by someone else**; `422` if the ID isn't a UUID |
 | PATCH | `/api/schools/{id}` | Change only the fields sent | Sending `null` clears an optional field; name and status can't be cleared |
 | DELETE | `/api/schools/{id}` | Delete a school | `204`; its offer and annual costs are deleted too |
-| GET | `/api/dashboard` | Summary counts and the next 5 deposit deadlines | |
+| GET | `/api/dashboard` | Summary counts, the next 5 deposit deadlines, and the lowest complete 3-year net cost | The lowest net cost only considers U.S. schools whose inputs are all filled in (CAD isn't mixed with USD); `null` otherwise |
 | GET | `/api/schools/{id}/offer` | The school's offer | `null` if none entered yet; `404` if the school isn't yours |
 | PUT | `/api/schools/{id}/offer` | Create or replace the offer | Whole offer replaced; GPA 0–4.33; deposit ≥ 0; `cost_scope` `all`/`tuition_only`/`living_only` |
 | GET | `/api/schools/{id}/costs` | Years 1–3 of costs and aid | Always 3 years; unknown amounts are `null`; `saved` is false until first save |
 | PUT | `/api/schools/{id}/costs` | Create or replace all three years | Body `{"years": [3 entries]}`; saved in one statement; `409` if no offer yet |
+| GET | `/api/schools/{id}/summary` | Calculated expenses, gift aid, net cost and funding gap, per year and over 3 years | `has_costs` is false until costs are saved. Each figure is `{value, complete, missing}`; `currency` is `USD` or `CAD`; includes a disclaimer |
 | GET | `/api/schools/{id}/published-costs` | The linked directory school's published cost of attendance | `null` if the school isn't linked or has no data; options listed out-of-state first |
 | GET | `/api/directory?q=&country=` | Search the law school directory (max 25, A–Z) | Every word in `q` must match name, abbreviation, university, city or state/province; accents ignored. `country` is `US` or `CA` |
 | GET | `/api/directory/{id}` | One directory entry | `404` if unknown |
@@ -329,6 +331,23 @@ Validation errors return `422` with one message per field:
 ```
 
 Database errors map to safe messages: a `CHECK` violation becomes `422`, a duplicate becomes `409`, anything unexpected becomes `502`. Raw database details are never returned.
+
+## How the calculations work
+
+All of the math is in `backend/app/services/calculations.py`. It uses Python `Decimal` and is pure: no database access, and the frontend never recalculates. For each year:
+
+| Figure | Formula |
+|---|---|
+| Total expenses | tuition + fees + housing + food + transportation + health insurance + other. Only the counted lines are included: "tuition and fees only" drops living costs, and "living costs only" drops tuition and fees |
+| Gift aid | scholarship + other grants |
+| Net cost | max(0, total expenses − gift aid) |
+| Funding gap | max(0, net cost − personal contribution) |
+
+Each three-year figure is the sum of the three yearly figures. For example, the three-year net cost adds up each year's net cost, so a large Year 1 scholarship can't hide Year 2–3 costs.
+
+**Blank amounts are never treated as $0.** A figure with a blank input adds up only what was entered. It is marked `complete: false`, and `missing` lists each blank as a year plus a field. The school page marks such figures with `*` and names the blanks. An incomplete school is never shown as the cheapest. Enter `0` for anything that is truly $0.
+
+The figures are estimates only. There is no loan interest, repayment or future-increase modeling.
 
 ## Known limitations
 

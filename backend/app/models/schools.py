@@ -136,6 +136,8 @@ class DashboardSummary(BaseModel):
     total_offers: int
     accepted_schools: int
     conditional_scholarships: int
-    # Calculated from annual costs once financial entry exists (Phase 5).
+    # Lowest complete three-year net cost among U.S. schools ("150000.00"), or null.
     lowest_three_year_net_cost: str | None
+    lowest_net_cost_school_id: UUID | None = None
+    lowest_net_cost_school_name: str | None = None
     upcoming_deadlines: list[UpcomingDeadline]

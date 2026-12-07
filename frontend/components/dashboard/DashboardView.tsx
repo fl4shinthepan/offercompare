@@ -15,7 +15,7 @@ import {
   type DashboardSummary,
   type School,
 } from "@/lib/api/schools";
-import { formatDate, formatDaysRemaining } from "@/lib/format";
+import { formatDate, formatDaysRemaining, formatMoney } from "@/lib/format";
 import DashboardCard from "@/components/dashboard/DashboardCard";
 import SchoolCard from "@/components/schools/SchoolCard";
 import ConfirmDeleteDialog from "@/components/ui/ConfirmDeleteDialog";
@@ -132,11 +132,10 @@ export default function DashboardView() {
             />
             <DashboardCard
               label="Lowest 3-year net cost"
-              value={state.summary.lowest_three_year_net_cost ?? "—"}
+              value={formatMoney(state.summary.lowest_three_year_net_cost)}
               hint={
-                state.summary.lowest_three_year_net_cost
-                  ? undefined
-                  : "Shown once net costs are calculated"
+                state.summary.lowest_net_cost_school_name ??
+                "Needs a U.S. school with every cost entered"
               }
             />
           </section>

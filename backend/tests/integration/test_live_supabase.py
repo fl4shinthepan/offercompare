@@ -406,6 +406,15 @@ def test_offer_and_costs_through_api_and_isolation(api, accounts):
         assert y1["additional_grants"] == "0.00"            # confirmed $0 stays 0
         assert y1["housing"] is None and y3["scholarship_amount"] is None  # unknown stays null
 
+        # Calculated summary (cost_scope is tuition_only, so living costs aren't counted).
+        calc = api.get(f"/api/schools/{school_id}/summary", headers=a).json()
+        assert calc["has_costs"] is True and calc["cost_scope"] == "tuition_only"
+        assert calc["years"][0]["expenses"]["value"] == "61000.99"  # tuition; fees blank
+        assert {"academic_year": 1, "field": "mandatory_fees"} in calc["years"][0]["expenses"]["missing"]
+        assert calc["years"][0]["net_cost"]["value"] == "31000.99"
+        assert calc["three_year"]["net_cost"]["complete"] is False
+        assert api.get(f"/api/schools/{school_id}/summary", headers=b).status_code == 404
+
         # Dashboard counts the conditional offer.
         summary = api.get("/api/dashboard", headers=a).json()
         assert summary["conditional_scholarships"] >= 1

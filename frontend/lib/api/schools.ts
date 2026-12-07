@@ -56,6 +56,8 @@ export type DashboardSummary = {
   accepted_schools: number;
   conditional_scholarships: number;
   lowest_three_year_net_cost: string | null;
+  lowest_net_cost_school_id: string | null;
+  lowest_net_cost_school_name: string | null;
   upcoming_deadlines: {
     school_id: string;
     school_name: string;

@@ -4,7 +4,7 @@ A running record of what has been built, why, and how to pick the work back up.
 **Read this first**, then `README.md` (setup, architecture, API) and `PROJECT_SPEC.md` (requirements).
 Update this file at the end of every phase, in the same commit as the phase.
 
-_Last updated: 2026-12-06 (Phase 4 done; Phase 5 next)_
+_Last updated: 2026-12-07 (Phase 5 done; Phase 6 next)_
 
 ---
 
@@ -18,8 +18,8 @@ _Last updated: 2026-12-06 (Phase 4 done; Phase 5 next)_
 | 3.5 | Law school directory (ABA + Canada) with autofill and color badges | ✅ Done | see git log |
 | 4 | Financial offer entry (scholarships, 3 years of costs) | ✅ Done | see git log |
 | 4.5 | Published cost-of-attendance prefill + "what counts" checkboxes | ✅ Done | see git log |
-| 5 | Python financial calculations (`Decimal`) | ⏳ Next | — |
-| 6 | Side-by-side comparison (2–4 schools) | — | — |
+| 5 | Python financial calculations (`Decimal`) | ✅ Done | see git log |
+| 6 | Side-by-side comparison (2–4 schools) | ⏳ Next | — |
 | 7 | Scholarship scenarios (A–D) | — | — |
 | 8 | Testing and refinement | — | — |
 | 9 | Vercel deployment (two projects) | — | — |
@@ -43,9 +43,9 @@ Test commands:
 
 | What | Command | Last result |
 |---|---|---|
-| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 124 passed |
+| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 150 passed |
 | Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 22 passed |
-| Frontend tests | `cd frontend && npm test` | 29 passed |
+| Frontend tests | `cd frontend && npm test` | 31 passed |
 | Types / lint / build | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | clean |
 
 The live tests reuse two fictional accounts whose generated passwords live in the git-ignored `backend/.test-accounts.local.json`.
@@ -224,9 +224,36 @@ The live tests reuse two fictional accounts whose generated passwords live in th
 
 ---
 
-## 7. Next up: Phase 5 checklist (from PROJECT_SPEC §9)
-- [ ] `backend/app/services/calculations.py` (pure functions, `Decimal`): `calculate_annual_expenses()`, `calculate_gift_aid()`, `calculate_annual_net_cost()` = max(0, expenses − gift aid), `calculate_annual_funding_gap()` = max(0, net − personal contribution), `calculate_three_year_totals()`.
-- [ ] Honor `offers.cost_scope`: sum only `counted_expenses(scope)` when computing expenses (excluded lines are neither counted nor reported as missing).
-- [ ] Missing values must be explicit, never silently 0. For example, return the total plus a list of missing fields, or `None` with a reason.
-- [ ] `GET /api/schools/{id}/summary`; show totals on the school page (replace the "will be calculated" notes in `OfferSummary` and `OfferEditor`); fill `lowest_three_year_net_cost` on the dashboard.
-- [ ] pytest: demo School A ($80k expenses, $50k net per year, $150k over three years), School B ($165k), zero and full-tuition scholarships, missing values, decimal precision. Add an estimates disclaimer.
+### Phase 5 — Financial calculations
+- **`backend/app/services/calculations.py`** holds pure functions on `Decimal`:
+  - `calculate_annual_expenses(year, scope)`, `calculate_gift_aid`, `calculate_annual_net_cost`, `calculate_annual_funding_gap`, `calculate_year` and `calculate_three_year_totals`.
+  - They accept `YearCosts` or a dict, and reject floats, bools, strings, negatives and NaN.
+- **Missing values:** each result is an `Amount(value, missing)`.
+  - `value` sums only the entered inputs. `missing` lists `MissingValue(academic_year, field)`, and `complete` is true when nothing is missing.
+  - A confirmed 0 is not missing. Lines excluded by `cost_scope` are neither counted nor reported missing.
+  - Net cost carries forward the blanks of both expenses and aid. The funding gap adds the contribution's blank, so its list covers everything.
+- **Three-year figures** are the sum of the yearly ones (spec §9), never the net of the sums.
+- **API:**
+  - `GET /api/schools/{id}/summary` (`summary_service.get_summary`, models in `models/summary.py`). Money goes out as `"150000.00"`. `currency` comes from the school's country (CA → CAD). It includes the disclaimer text.
+  - `/api/dashboard` adds `lowest_three_year_net_cost` plus the school's id and name. Only complete U.S. schools are eligible. It costs 2 extra queries (offers, annual_costs), not one per school.
+- **Frontend:**
+  - `components/offers/CostTotals.tsx` shows the "Calculated totals" table on the school page: 4 rows × Year 1–3 + 3 years.
+  - Incomplete cells get an amber `*`, and a notice lists the blanks via `lib/missing.ts` `describeMissing()` (display only). The disclaimer sits below.
+  - The dashboard card shows the amount and the school name.
+  - No formulas are in TypeScript.
+- **Tests:** `tests/test_calculations.py` (26 tests) covers demo Schools A ($150k) and B ($165k), zero and full-tuition scholarships, the floor at 0, per-year summing, exact decimals, missing values, both scopes, invalid inputs, the endpoint (owner-only, 404/422/401, CAD) and the dashboard's lowest. The live test checks `/summary` and that user B gets 404.
+- **Browser-verified (desktop and 375 px):**
+  - Fictional Sample Law School A showed $80k / $50k per year and $150k over 3 years.
+  - With health insurance and grants blank, every figure was starred and the notice named the blanks. After entering 0, the totals were complete.
+  - The dashboard showed "$150,000 · Sample Law School A".
+  - Fixed: the totals table's columns ran together at 375 px.
+  - The test school was deleted afterwards.
+
+---
+
+## 7. Next up: Phase 6 checklist (from PROJECT_SPEC §11)
+- [ ] `POST /api/comparisons` with 2–4 school IDs. Validate the count and ownership: another user's ID → 404, duplicates and bad UUIDs → 422. Reuse `calculate_three_year_totals`.
+- [ ] Per school, show: name, status, annual tuition & fees, annual scholarships, 3-year expenses, 3-year gift aid, 3-year net cost, 3-year funding gap, renewal conditions and deposit deadline.
+- [ ] Highlight the lowest net cost only among complete schools in the same currency. Explain missing data (and mixed USD/CAD) instead of ranking misleadingly.
+- [ ] Frontend: a school picker plus a comparison page. Re-enable the "Compare schools" button (hidden since Phase 3). Make it work at 375 px.
+- [ ] Tests: ownership, count limits, missing data, the demo A vs B ranking (A $150k is lowest).

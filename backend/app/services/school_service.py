@@ -97,7 +97,7 @@ def dashboard_summary(db: Client, today: date | None = None) -> DashboardSummary
     with database_errors():
         schools = (
             db.table("schools")
-            .select("id, name, admission_status, deposit_deadline")
+            .select("id, name, country, admission_status, deposit_deadline")
             .execute()
             .data
         )
@@ -120,11 +120,18 @@ def dashboard_summary(db: Client, today: date | None = None) -> DashboardSummary
             )
     upcoming.sort(key=lambda d: d.deposit_deadline)
 
+    # Imported here to avoid a circular import (summary_service imports get_school).
+    from app.services.summary_service import lowest_three_year_net_cost
+
+    lowest = lowest_three_year_net_cost(db, schools)
+
     return DashboardSummary(
         total_schools=len(schools),
         total_offers=len(offers),
         accepted_schools=sum(1 for s in schools if s["admission_status"] == "Accepted"),
         conditional_scholarships=sum(1 for o in offers if o["scholarship_type"] == "Conditional"),
-        lowest_three_year_net_cost=None,
+        lowest_three_year_net_cost=f"{lowest[0]:.2f}" if lowest else None,
+        lowest_net_cost_school_id=lowest[1]["id"] if lowest else None,
+        lowest_net_cost_school_name=lowest[1]["name"] if lowest else None,
         upcoming_deadlines=upcoming[:5],
     )
