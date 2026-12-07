@@ -4,7 +4,7 @@ A running record of what has been built, why, and how to pick the work back up.
 **Read this first**, then `README.md` (setup, architecture, API) and `PROJECT_SPEC.md` (requirements).
 Update this file at the end of every phase, in the same commit as the phase.
 
-_Last updated: 2026-12-07 (Phase 8 done; Phase 9 next)_
+_Last updated: 2026-12-07 (Phase 9 done: all phases complete and live)_
 
 ---
 
@@ -22,9 +22,11 @@ _Last updated: 2026-12-07 (Phase 8 done; Phase 9 next)_
 | 6 | Side-by-side comparison (2–4 schools) | ✅ Done | see git log |
 | 7 | Scholarship scenarios (A–D) | ✅ Done | see git log |
 | 8 | Testing and refinement | ✅ Done | see git log |
-| 9 | Vercel deployment (two projects) | ⏳ Next | — |
+| 9 | Vercel deployment (two projects) | ✅ Done | see git log |
 
-- **Repo:** https://github.com/fl4shinthepan/offercompare (public, branch `main`)
+- **Live app:** https://offercompare-gray.vercel.app (Vercel project `offercompare`)
+- **Live API:** https://offercompare-api.vercel.app (Vercel project `offercompare-api`)
+- **Repo:** https://github.com/fl4shinthepan/offercompare (public, branch `main`; every push redeploys both projects)
 - **Local path:** `~/Desktop/MIS 325 Coursework/offercompare`
 - **Supabase:** the hosted project is configured, migration `20261206000001_initial_schema.sql` has been run, and "Confirm email" is OFF (verified: `mailer_autoconfirm: true`).
 
@@ -325,11 +327,28 @@ The live tests reuse two fictional accounts whose generated passwords live in th
 
 ---
 
-## 7. Next up: Phase 9 checklist (GitHub + Vercel deployment)
-- [ ] Two Vercel projects from the one repo: `frontend` (Next.js) and `backend` (FastAPI, Python runtime). Confirm the FastAPI entry point and `vercel.json` / build settings needed.
-- [ ] Environment variables in Vercel (never committed):
-  - frontend: `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`;
-  - backend: `APP_ENV=production`, `ALLOWED_ORIGINS=<frontend URL>`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`.
-- [ ] Supabase Auth → URL configuration: add the production site URL. Email confirmation stays OFF.
-- [ ] Smoke test production: register, add the §14 demo schools, compare, scenarios, footer, log out/in. Then delete the demo data.
-- [ ] Update the README "Live app" link and status table. Confirm the repo is public with no secrets.
+### Phase 9 — Vercel deployment
+- **No code changes were needed.** Vercel auto-detected FastAPI from `backend/app/main.py` and `requirements.txt` (Python 3.14 from `.python-version`), and Next.js in `frontend`. The backend was checked beforehand by loading it in a clean virtualenv with only `requirements.txt`.
+- **Two Vercel projects** (Hobby, team "fl4shinthepan's projects"), both importing `fl4shinthepan/offercompare` from `main`:
+  - `offercompare-api`, Root Directory `backend`, preset FastAPI, at https://offercompare-api.vercel.app.
+  - `offercompare`, Root Directory `frontend`, preset Next.js, at https://offercompare-gray.vercel.app. Vercel added `-gray` because `offercompare.vercel.app` belongs to someone else.
+  - Vercel's import screen suggested a single multi-service ("Services") project with a `vercel.json`. It was not used; that feature is in beta (see README → Deployment).
+- **Environment variables** are listed in README → Deployment. The user pasted the Supabase URL and publishable key into Vercel themselves.
+  - `ALLOWED_ORIGINS` (Production only) = the live app URL, saved as a non-secret "Config" variable.
+  - Changing it needs a redeploy (Vercel shows a Redeploy button after saving).
+- **Supabase:** the user set Authentication → URL Configuration → Site URL to the live app and added it to Redirect URLs. Email confirmation is still OFF.
+- **Verified in production (2026-12-07)**
+  - `/api/health` returns ok. Requests with no token or a bad token get 401 (not 503, so the Supabase variables are set).
+  - CORS allows only the live app. An unknown origin and `localhost` get no CORS header.
+  - Security headers are present on the site.
+  - Signed in as the user and ran the §14 demo through the live forms: A $150,000 / B $165,000, A highlighted; scenarios A $150,000, B $210,000, C $180,000.
+  - The footer was on all 12 routes (login/register checked signed out). All 5 protected routes redirect when signed out.
+  - The test schools were deleted afterwards.
+- **Still for the user:** log out and back in on the live site to confirm persistence (README manual checklist).
+
+---
+
+## 7. After the MVP
+- All nine phases in PROJECT_SPEC §15 are done. Remaining manual checks are in the README's manual test checklist.
+- Ideas (not approved, so not built): README → Future improvements. Anything in PROJECT_SPEC §16 (AI, LSAC/university APIs, scraping, loans, PDF parsing, email, payments) still needs explicit approval first.
+- To change production: push to `main` (both projects redeploy). Change env vars in Vercel, then redeploy that project.

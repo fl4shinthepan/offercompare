@@ -6,7 +6,7 @@
 
 OfferCompare is an **educational planning tool**. All results are estimates based on what the user enters. It is not an official financial aid service and does not give financial advice.
 
-**Live app:** _not deployed yet (Phase 9)_
+**Live app:** https://offercompare-gray.vercel.app (API: https://offercompare-api.vercel.app/api/health)
 **Repository:** https://github.com/fl4shinthepan/offercompare
 
 ---
@@ -25,7 +25,7 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 | 6 | Side-by-side comparison | ✅ Done |
 | 7 | Scholarship scenarios | ✅ Done |
 | 8 | Testing and refinement | ✅ Done |
-| 9 | GitHub + Vercel deployment | ⏳ Next |
+| 9 | GitHub + Vercel deployment | ✅ Done |
 
 ## The problem
 
@@ -76,16 +76,28 @@ Applicants often hold several offers with different tuition, living costs, schol
 - **FastAPI never trusts a user ID from the browser.** It reads the user's identity from the verified token.
 - **Row Level Security is a second lock.** Even if a backend query were wrong, Postgres only returns rows owned by the logged-in user. The backend uses the publishable key + the user's token, never a secret/service-role key, for normal CRUD.
 
-### Deployment plan
+### Deployment
 
 Two Vercel projects connected to this one GitHub repository:
 
 | Vercel project | Root Directory | Framework |
 |---|---|---|
-| `offercompare` (frontend) | `frontend` | Next.js (auto-detected) |
-| `offercompare-api` (backend) | `backend` | FastAPI (auto-detected from `app/main.py`) |
+| `offercompare` (frontend) → https://offercompare-gray.vercel.app | `frontend` | Next.js (auto-detected) |
+| `offercompare-api` (backend) → https://offercompare-api.vercel.app | `backend` | FastAPI (auto-detected from `app/main.py`) |
 
 The frontend calls the API through `NEXT_PUBLIC_API_BASE_URL`, and the API only accepts browser requests from origins listed in `ALLOWED_ORIGINS` (CORS).
+
+**Production environment variables** (set in each Vercel project's Settings → Environment Variables; never committed):
+
+| Project | Variable | Value |
+|---|---|---|
+| `offercompare-api` | `APP_ENV` | `production` |
+| `offercompare-api` | `ALLOWED_ORIGINS` | `https://offercompare-gray.vercel.app` (Production only) |
+| `offercompare-api` | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | from the Supabase project (publishable key, never the secret key) |
+| `offercompare` | `NEXT_PUBLIC_API_BASE_URL` | `https://offercompare-api.vercel.app` |
+| `offercompare` | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | same Supabase values |
+
+`NEXT_PUBLIC_` values are built into the site, so changing one needs a **redeploy** of the frontend. Changing `ALLOWED_ORIGINS` needs a redeploy of the API. Every push to `main` redeploys both projects automatically. In Supabase → Authentication → URL Configuration, the Site URL is the live app address; email confirmation stays off.
 
 Vercel also offers **Services** (one project, `vercel.json` routes `/api/*` to Python and everything else to Next.js). It is currently in **beta**, so this project uses the generally available two-project setup. The code keeps every backend route under `/api`, so switching to Services later only requires adding a `vercel.json`.
 
