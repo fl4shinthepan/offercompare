@@ -10,7 +10,15 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from app.models.offers import CostsInput, OfferInput, YearCosts, parse_gpa, parse_money
+from app.models.offers import (
+    CostScope,
+    CostsInput,
+    OfferInput,
+    YearCosts,
+    counted_expenses,
+    parse_gpa,
+    parse_money,
+)
 from tests.test_schools import client, db, token  # noqa: F401  (pytest fixtures)
 
 
@@ -105,6 +113,22 @@ def test_offer_rejects_unknown_type_null_type_and_extra_fields():
         OfferInput(user_id=str(uuid.uuid4()))  # can't choose the owner
 
 
+def test_cost_scope_defaults_to_all_and_rejects_unknown_values():
+    assert OfferInput().cost_scope == CostScope.ALL
+    assert OfferInput(cost_scope="").cost_scope == CostScope.ALL
+    assert OfferInput(cost_scope="tuition_only").cost_scope == CostScope.TUITION_ONLY
+    with pytest.raises(ValidationError):
+        OfferInput(cost_scope="scholarship_only")
+
+
+def test_counted_expenses_by_scope():
+    assert counted_expenses(CostScope.TUITION_ONLY) == ("tuition", "mandatory_fees")
+    assert counted_expenses(CostScope.LIVING_ONLY) == (
+        "housing", "food", "transportation", "health_insurance", "other_expenses",
+    )
+    assert len(counted_expenses(CostScope.ALL)) == 7
+
+
 # ------------------------------------------------------------ costs model
 
 def test_costs_need_exactly_years_1_2_3():
@@ -154,6 +178,16 @@ def test_offer_is_null_until_saved_then_upserted(client, db):
     assert second.json()["deposit_amount"] is None  # PUT replaces the whole offer
     assert len(db.tables["offers"]) == 1
     assert client.get(f"/api/schools/{school_id}/offer").json()["scholarship_type"] == "Guaranteed"
+    assert body["cost_scope"] == "all"  # default
+
+
+def test_cost_scope_is_saved_and_returned(client):
+    school_id = add_school(client)
+    saved = client.put(f"/api/schools/{school_id}/offer", json={"cost_scope": "living_only"})
+    assert saved.status_code == 200, saved.text
+    assert client.get(f"/api/schools/{school_id}/offer").json()["cost_scope"] == "living_only"
+    bad = client.put(f"/api/schools/{school_id}/offer", json={"cost_scope": "nothing"})
+    assert bad.status_code == 422
 
 
 def test_costs_require_an_offer_first(client):

@@ -5,6 +5,9 @@ Financial offer routes (one offer per school, Years 1–3 of costs).
   PUT /api/schools/{school_id}/offer   create or replace the offer
   GET /api/schools/{school_id}/costs   Years 1–3 (amounts null if unknown)
   PUT /api/schools/{school_id}/costs   create or replace all three years
+  GET /api/schools/{school_id}/published-costs
+                                       the school's published cost of attendance
+                                       (for prefilling), or null if none
 
 PUT (rather than POST/PATCH) means "store exactly this": calling it twice
 with the same body leaves the same result, which makes saving safe to retry.
@@ -16,7 +19,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends
 from supabase import Client
 
-from app.models.offers import Costs, CostsInput, Offer, OfferInput
+from app.models.offers import Costs, CostsInput, Offer, OfferInput, PublishedCosts
 from app.services import offer_service
 from app.services.supabase_service import get_user_db
 
@@ -41,3 +44,8 @@ def get_costs(school_id: UUID, db: Client = Depends(get_user_db)):
 @router.put("/costs", response_model=Costs)
 def save_costs(school_id: UUID, data: CostsInput, db: Client = Depends(get_user_db)):
     return offer_service.save_costs(db, school_id, data)
+
+
+@router.get("/published-costs", response_model=PublishedCosts | None)
+def get_published_costs(school_id: UUID, db: Client = Depends(get_user_db)):
+    return offer_service.get_published_costs(db, school_id)

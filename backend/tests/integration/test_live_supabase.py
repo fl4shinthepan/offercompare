@@ -380,9 +380,11 @@ def test_offer_and_costs_through_api_and_isolation(api, accounts):
         offer = api.put(f"/api/schools/{school_id}/offer", headers=a, json={
             "scholarship_type": "Conditional", "minimum_renewal_gpa": "3.1",
             "scholarship_duration_years": 3, "deposit_amount": "1,500.50",
+            "cost_scope": "tuition_only",
         })
         assert offer.status_code == 200, offer.text
         assert offer.json()["deposit_amount"] == "1500.50"
+        assert offer.json()["cost_scope"] == "tuition_only"
         assert offer.json()["minimum_renewal_gpa"] == "3.10"
 
         years = [
@@ -421,3 +423,35 @@ def test_offer_and_costs_through_api_and_isolation(api, accounts):
     finally:
         # Deleting the school cascades to the offer and its costs.
         assert api.delete(f"/api/schools/{school_id}", headers=a).status_code == 204
+
+
+# ---------- published cost of attendance (needs the two law_school_costs SQL files run) ----------
+
+def test_published_costs_readable_not_writable_and_prefill_endpoint(api, accounts):
+    user_db, session = _login(accounts["a"])
+    headers = _auth(session)
+
+    rows = user_db.table("law_school_costs").select("directory_school_id, tuition_category").limit(1).execute().data
+    assert rows, "law_school_costs is empty: run the seed migration."
+    with pytest.raises(APIError):
+        user_db.table("law_school_costs").update({"tuition": 0}).eq(
+            "directory_school_id", rows[0]["directory_school_id"]
+        ).execute()
+    with pytest.raises(APIError):
+        _anon_client().table("law_school_costs").select("id").limit(1).execute()
+
+    entry = api.get(f"/api/directory/{rows[0]['directory_school_id']}", headers=headers).json()
+    created = api.post("/api/schools", headers=headers, json={
+        "name": f"{TEST_SCHOOL_PREFIX} Published", "directory_school_id": entry["id"],
+        "country": entry["country"],
+    })
+    assert created.status_code == 201, created.text
+    school_id = created.json()["id"]
+    try:
+        published = api.get(f"/api/schools/{school_id}/published-costs", headers=headers)
+        assert published.status_code == 200, published.text
+        body = published.json()
+        assert body["currency"] == ("USD" if entry["country"] == "US" else "CAD")
+        assert body["options"] and all(o["source_url"].startswith("http") for o in body["options"])
+    finally:
+        assert api.delete(f"/api/schools/{school_id}", headers=headers).status_code == 204

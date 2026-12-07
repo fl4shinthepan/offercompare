@@ -90,6 +90,27 @@ def _blank_to_none(value):
 
 # ------------------------------------------------------------------ offer
 
+class CostScope(StrEnum):
+    """Which expense lines count toward totals. Excluded amounts are kept, just not counted."""
+
+    ALL = "all"
+    TUITION_ONLY = "tuition_only"  # tuition + mandatory fees only (e.g. living with family)
+    LIVING_ONLY = "living_only"  # living costs only (e.g. tuition paid by someone else)
+
+
+TUITION_AND_FEES = ("tuition", "mandatory_fees")
+LIVING_COSTS = ("housing", "food", "transportation", "health_insurance", "other_expenses")
+
+
+def counted_expenses(scope: "CostScope") -> tuple[str, ...]:
+    """The expense fields that count toward totals for this scope (used by Phase 5)."""
+    if scope == CostScope.TUITION_ONLY:
+        return TUITION_AND_FEES
+    if scope == CostScope.LIVING_ONLY:
+        return LIVING_COSTS
+    return TUITION_AND_FEES + LIVING_COSTS
+
+
 class OfferInput(BaseModel):
     """
     Body for PUT /api/schools/{id}/offer. PUT replaces the whole offer:
@@ -104,10 +125,16 @@ class OfferInput(BaseModel):
     scholarship_duration_years: int | None = Field(default=None, ge=1, le=3, strict=True)
     deposit_amount: Money = None
     notes: str | None = Field(default=None, max_length=5000)
+    cost_scope: CostScope = CostScope.ALL
 
     _blank_strings = field_validator("scholarship_conditions", "notes", mode="before")(
         _blank_to_none
     )
+
+    @field_validator("cost_scope", mode="before")
+    @classmethod
+    def scope_default(cls, value):
+        return CostScope.ALL if value is None or value == "" else value
 
     @field_validator("scholarship_type", mode="before")
     @classmethod
@@ -140,6 +167,7 @@ class Offer(BaseModel):
     scholarship_duration_years: int | None
     deposit_amount: Money
     notes: str | None
+    cost_scope: CostScope = CostScope.ALL
     created_at: datetime
     updated_at: datetime
 
@@ -200,3 +228,45 @@ class Costs(BaseModel):
     saved: bool
     years: list[YearCosts]
     updated_at: datetime | None = None
+
+
+# --------------------------------------------- published cost of attendance
+
+EXPENSE_FIELDS = COST_FIELDS[:7]  # tuition … other_expenses (never aid or contribution)
+
+TUITION_CATEGORY_LABELS = {
+    "all": "All students",
+    "resident": "In-state resident",
+    "nonresident": "Out-of-state",
+    "quebec": "Quebec resident",
+    "canadian": "Canadian (outside Quebec)",
+    "domestic": "Canadian student",
+    "international": "International student",
+}
+
+
+class PublishedCostOption(BaseModel):
+    """One tuition category from a school's published one-year cost of attendance."""
+
+    tuition_category: str
+    label: str
+    tuition: Money = None
+    mandatory_fees: Money = None
+    housing: Money = None
+    food: Money = None
+    transportation: Money = None
+    health_insurance: Money = None
+    other_expenses: Money = None
+    source_url: str
+    notes: str | None = None
+
+
+class PublishedCosts(BaseModel):
+    """
+    Response for GET /api/schools/{id}/published-costs: reference figures the
+    form can prefill. Read-only; the user's own numbers live in annual_costs.
+    """
+
+    coa_year: str
+    currency: str
+    options: list[PublishedCostOption]

@@ -12,6 +12,7 @@ import {
   type Offer,
 } from "@/lib/api/offers";
 import { formatMoney } from "@/lib/format";
+import { COST_SCOPE_LABELS, isExcluded } from "@/lib/cost-scope";
 import ErrorMessage from "@/components/ui/ErrorMessage";
 import LoadingState from "@/components/ui/LoadingState";
 
@@ -139,6 +140,15 @@ export default function OfferSummary({ schoolId }: { schoolId: string }) {
       </h3>
       {costs.saved ? (
         <>
+          {offer.cost_scope !== "all" && (
+            <p className="mt-1 text-sm text-slate-600">
+              Counting{" "}
+              <span className="font-medium text-slate-800">
+                {COST_SCOPE_LABELS[offer.cost_scope].toLowerCase()}
+              </span>{" "}
+              for this school. Greyed-out amounts are kept but not counted.
+            </p>
+          )}
           <table className="mt-2 w-full table-fixed text-xs sm:text-sm">
             <caption className="sr-only">
               Saved costs and aid for Years 1, 2 and 3
@@ -174,24 +184,33 @@ export default function OfferSummary({ schoolId }: { schoolId: string }) {
                     {group}
                   </th>
                 </tr>
-                {COST_FIELDS.filter((f) => f.group === group).map((field) => (
-                  <tr key={field.key} className="border-t border-slate-100">
-                    <th
-                      scope="row"
-                      className="py-1.5 pr-2 text-left font-normal text-slate-700"
+                {COST_FIELDS.filter((f) => f.group === group).map((field) => {
+                  const excluded = isExcluded(offer.cost_scope, field.key);
+                  return (
+                    <tr
+                      key={field.key}
+                      className={`border-t border-slate-100 ${excluded ? "bg-slate-50" : ""}`}
                     >
-                      {field.label}
-                    </th>
-                    {costs.years.map((year) => (
-                      <td
-                        key={year.academic_year}
-                        className={`py-1.5 text-right tabular-nums ${year[field.key] === null ? "text-slate-400" : "text-slate-900"}`}
+                      <th
+                        scope="row"
+                        className={`py-1.5 pr-2 text-left font-normal ${excluded ? "text-slate-400" : "text-slate-700"}`}
                       >
-                        {formatMoney(year[field.key])}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                        {field.label}
+                        {excluded && (
+                          <span className="block text-xs">not counted</span>
+                        )}
+                      </th>
+                      {costs.years.map((year) => (
+                        <td
+                          key={year.academic_year}
+                          className={`py-1.5 text-right tabular-nums ${excluded ? "text-slate-400 line-through" : year[field.key] === null ? "text-slate-400" : "text-slate-900"}`}
+                        >
+                          {formatMoney(year[field.key])}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             ))}
           </table>

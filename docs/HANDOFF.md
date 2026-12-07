@@ -17,6 +17,7 @@ _Last updated: 2026-12-06 (Phase 4 done; Phase 5 next)_
 | 3 | Law school CRUD, dashboard, delete dialog | ✅ Done | `389efa1` |
 | 3.5 | Law school directory (ABA + Canada) with autofill and color badges | ✅ Done | see git log |
 | 4 | Financial offer entry (scholarships, 3 years of costs) | ✅ Done | see git log |
+| 4.5 | Published cost-of-attendance prefill + "what counts" checkboxes | ✅ Done | see git log |
 | 5 | Python financial calculations (`Decimal`) | ⏳ Next | — |
 | 6 | Side-by-side comparison (2–4 schools) | — | — |
 | 7 | Scholarship scenarios (A–D) | — | — |
@@ -42,9 +43,9 @@ Test commands:
 
 | What | Command | Last result |
 |---|---|---|
-| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 103 passed |
-| Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 21 passed |
-| Frontend tests | `cd frontend && npm test` | 23 passed |
+| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 124 passed |
+| Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 22 passed |
+| Frontend tests | `cd frontend && npm test` | 29 passed |
 | Types / lint / build | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | clean |
 
 The live tests reuse two fictional accounts whose generated passwords live in the git-ignored `backend/.test-accounts.local.json`.
@@ -198,8 +199,34 @@ The live tests reuse two fictional accounts whose generated passwords live in th
 
 ---
 
+### Phase 4.5 — Published cost-of-attendance prefill and "what counts"
+- **Data:** `supabase/data/law_school_costs.csv` has 326 rows and covers all 221 directory schools. The Ole Miss figures came from a screenshot the user supplied of the university's cost calculator, because the site wouldn't load for Claude. Rules:
+  - Year 2026-27. The off-campus budget is used where there's a choice. Canadian figures are in CAD.
+  - `build_costs_seed.py` validates the CSV and generates `20261208000002_seed_law_school_costs.sql`. A pytest fails if the seed is stale.
+  - Per-credit schools (Interamerican, UIC, North Dakota, Pontifical, Jacksonville, Montréal) get rate × 30 credits. Their notes start "Estimated from per-credit pricing…".
+  - Rows from pages that state no year: Vermont, Pontifical, FIU, FAMU and South Dakota. Their notes start "Year not stated…; confirmed current for 2026-27 by manual review". The user reviewed and approved them on 2026-12-07.
+  - Catholic (Columbus School of Law): tuition and fees are 2026-27, but living costs come from the law school's 2027-28 budget, and the note says so.
+  - Notes are shown to users in the panel, so keep them plain and ≤ 500 characters.
+- **Backend:**
+  - `GET /api/schools/{id}/published-costs` (`offer_service.get_published_costs`).
+  - `offers.cost_scope` (`CostScope` enum). `counted_expenses(scope)` returns the expense fields that count, for Phase 5.
+- **Frontend:**
+  - `PublishedCostsPanel` in `OfferEditor`: a tuition-rate picker, a fill button and a source link. It prefills only while `costs.saved` is false.
+  - The "What counts for this school (optional)" fieldset has two mutually exclusive checkboxes. Excluded rows are greyed and marked "(not counted)" in the editor and in `OfferSummary`. Their values are kept.
+  - `lib/cost-scope.ts` `isExcluded()` mirrors the backend grouping. Health insurance counts as a living cost.
+- **SQL:** the user ran `20261208000001`, `20261208000002` and `20261209000001`. If `law_school_costs.csv` changes, re-run the regenerated `20261208000002` seed; it is safe to re-run.
+- **Browser-verified (desktop and 375 px):**
+  - Michigan opened prefilled with out-of-state rates; switching to in-state refilled the tuition.
+  - The two checkboxes are exclusive, and the excluded rows grey out.
+  - Saved with "living costs only": the school page strikes through tuition and fees.
+  - Reopening kept the scope and the saved values, and did not re-prefill.
+  - The test school was deleted afterwards.
+
+---
+
 ## 7. Next up: Phase 5 checklist (from PROJECT_SPEC §9)
 - [ ] `backend/app/services/calculations.py` (pure functions, `Decimal`): `calculate_annual_expenses()`, `calculate_gift_aid()`, `calculate_annual_net_cost()` = max(0, expenses − gift aid), `calculate_annual_funding_gap()` = max(0, net − personal contribution), `calculate_three_year_totals()`.
+- [ ] Honor `offers.cost_scope`: sum only `counted_expenses(scope)` when computing expenses (excluded lines are neither counted nor reported as missing).
 - [ ] Missing values must be explicit, never silently 0. For example, return the total plus a list of missing fields, or `None` with a reason.
 - [ ] `GET /api/schools/{id}/summary`; show totals on the school page (replace the "will be calculated" notes in `OfferSummary` and `OfferEditor`); fill `lowest_three_year_net_cost` on the dashboard.
 - [ ] pytest: demo School A ($80k expenses, $50k net per year, $150k over three years), School B ($165k), zero and full-tuition scholarships, missing values, decimal precision. Add an estimates disclaimer.

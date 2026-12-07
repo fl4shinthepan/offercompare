@@ -243,6 +243,8 @@ To run OfferCompare against your own Supabase project:
 4. **Password rules (recommended):** on the same Email provider page, set minimum password length to **8** and require **lowercase, uppercase and digits**. This matches the register form and enforces it on the server too.
 5. **Create the tables:** SQL Editor → New query → paste all of `supabase/migrations/20261206000001_initial_schema.sql` → Run.
 6. **Load the law school directory:** run `supabase/migrations/20261207000001_law_school_directory.sql`, then `supabase/migrations/20261207000002_seed_law_school_directory.sql` (both in the SQL Editor, in that order). The seed can be re-run safely; it updates existing rows.
+7. **Load the published costs of attendance:** run `supabase/migrations/20261208000001_law_school_costs.sql`, then `supabase/migrations/20261208000002_seed_law_school_costs.sql`. The seed is re-runnable.
+8. **Add the "what counts" setting:** run `supabase/migrations/20261209000001_offer_cost_scope.sql` (adds `offers.cost_scope`).
 
 **Security trade-off:** with email confirmation off, someone could register with an address they don't own. That is acceptable for this educational prototype; a production app should turn confirmation back on.
 
@@ -253,7 +255,10 @@ To run OfferCompare against your own Supabase project:
 | `schools` | One row per law school a user tracks: name, city, state, website, admission status, offer date, deposit deadline, notes | Status limited to the 7 allowed values; `website_url` must start with http(s) |
 | `offers` | The current financial offer for a school: scholarship type, renewal conditions, minimum GPA, duration, deposit amount, notes | One offer per school; FK `(school_id, user_id)` → `schools` |
 | `annual_costs` | Year 1–3 tuition, fees, living costs, scholarships, grants, personal contribution | `academic_year` 1–3, unique per offer; all money ≥ 0; FK `(offer_id, user_id)` → `offers` |
+| `law_school_costs` | Each directory school's published one-year cost of attendance (2026-27), one row per tuition rate (`all`, or `resident`/`nonresident`; Canada: `quebec`/`canadian`/`domestic`/`international`), with the source URL and notes | **Read-only** for signed-in users. FK → `law_school_directory` (cascade). Unique `(directory_school_id, tuition_category)`. Amounts ≥ 0 or `NULL` (not published) |
 | `law_school_directory` | Shared reference list of ABA-approved U.S. law schools and Canadian law faculties: name, badge abbreviation, city, state/province, website, official colors | **Read-only** for signed-in users (SELECT grant + policy only); no access for anonymous visitors. Colors must be `#RRGGBB`. Unique `(name, country)` |
+
+`offers.cost_scope` is `all` (default), `tuition_only` or `living_only`. It marks which expense lines count toward the school's totals. Excluded amounts are kept, not deleted.
 
 `schools.directory_school_id` optionally links a user's school to a directory entry (`ON DELETE SET NULL`); `schools.country` is `US` or `CA`. Schools entered manually leave both empty.
 
@@ -262,6 +267,13 @@ To run OfferCompare against your own Supabase project:
 ```bash
 cd backend && .venv/bin/python -m scripts.build_directory_seed
 ```
+
+**Cost-of-attendance data:** `supabase/data/law_school_costs.csv` is the reviewable source. `backend/scripts/build_costs_seed.py` validates it and generates the seed. The checks are: the school must be in the directory; the categories must be valid for the country, with resident/nonresident in pairs; there must be one year per school; and amounts must be in plausible ranges. Run it with `cd backend && .venv/bin/python -m scripts.build_costs_seed`. Notes on the data:
+- Figures were collected by hand from each school's official page, once. The app never fetches or scrapes school websites.
+- The off-campus budget is used where a school lists several. Canadian amounts are in CAD and are not converted.
+- Some schools publish only a per-credit price. Their tuition is estimated as rate × 30 credits (15 fall + 15 spring), and the row's note says so.
+- A note also flags rows where the school's page doesn't state a year.
+- Schools with no official figures simply have no prefill.
 
 The badge is a **monogram in the school's official colors**, not the school's logo: logos are trademarks and shouldn't be redistributed in a public repo. Colors come from each university's brand guide or its Wikipedia infobox; `colors_verified = false` marks rows where no official source was found (those use the app's navy/teal).
 
@@ -298,9 +310,10 @@ Interactive docs (when the backend is running): http://localhost:8000/api/docs. 
 | DELETE | `/api/schools/{id}` | Delete a school | `204`; its offer and annual costs are deleted too |
 | GET | `/api/dashboard` | Summary counts and the next 5 deposit deadlines | |
 | GET | `/api/schools/{id}/offer` | The school's offer | `null` if none entered yet; `404` if the school isn't yours |
-| PUT | `/api/schools/{id}/offer` | Create or replace the offer | Whole offer replaced; GPA 0–4.33; deposit ≥ 0 |
+| PUT | `/api/schools/{id}/offer` | Create or replace the offer | Whole offer replaced; GPA 0–4.33; deposit ≥ 0; `cost_scope` `all`/`tuition_only`/`living_only` |
 | GET | `/api/schools/{id}/costs` | Years 1–3 of costs and aid | Always 3 years; unknown amounts are `null`; `saved` is false until first save |
 | PUT | `/api/schools/{id}/costs` | Create or replace all three years | Body `{"years": [3 entries]}`; saved in one statement; `409` if no offer yet |
+| GET | `/api/schools/{id}/published-costs` | The linked directory school's published cost of attendance | `null` if the school isn't linked or has no data; options listed out-of-state first |
 | GET | `/api/directory?q=&country=` | Search the law school directory (max 25, A–Z) | Every word in `q` must match name, abbreviation, university, city or state/province; accents ignored. `country` is `US` or `CA` |
 | GET | `/api/directory/{id}` | One directory entry | `404` if unknown |
 

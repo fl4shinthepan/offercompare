@@ -17,13 +17,24 @@ from uuid import UUID
 from fastapi import HTTPException
 from supabase import Client
 
-from app.models.offers import COST_FIELDS, Costs, CostsInput, Offer, OfferInput, YearCosts
+from app.models.offers import (
+    COST_FIELDS,
+    EXPENSE_FIELDS,
+    TUITION_CATEGORY_LABELS,
+    Costs,
+    CostsInput,
+    Offer,
+    OfferInput,
+    PublishedCostOption,
+    PublishedCosts,
+    YearCosts,
+)
 from app.services.db_errors import database_errors
 from app.services.school_service import get_school
 
 OFFER_COLUMNS = (
     "id, school_id, scholarship_type, scholarship_conditions, minimum_renewal_gpa, "
-    "scholarship_duration_years, deposit_amount, notes, created_at, updated_at"
+    "scholarship_duration_years, deposit_amount, notes, cost_scope, created_at, updated_at"
 )
 COST_COLUMNS = "academic_year, " + ", ".join(COST_FIELDS) + ", updated_at"
 
@@ -95,3 +106,41 @@ def save_costs(db: Client, school_id: UUID, data: CostsInput) -> Costs:
         # One request = one SQL statement, so all three years save together or not at all.
         db.table("annual_costs").upsert(rows, on_conflict="offer_id,academic_year").execute()
     return _read_costs(db, offer["id"])
+
+
+# ------------------------------------------- published cost of attendance
+
+PUBLISHED_COLUMNS = (
+    "tuition_category, coa_year, currency, " + ", ".join(EXPENSE_FIELDS) + ", source_url, notes"
+)
+# Show the most common choice first: single rate, then out-of-state / domestic.
+CATEGORY_ORDER = ["all", "nonresident", "resident", "domestic", "canadian", "quebec", "international"]
+
+
+def get_published_costs(db: Client, school_id: UUID) -> PublishedCosts | None:
+    """
+    The school's own published one-year cost of attendance, if the user's
+    school is linked to a directory entry that has figures. None otherwise.
+    """
+    school = get_school(db, school_id)  # 404 if the school isn't the user's
+    if not school.directory_school_id:
+        return None
+    with database_errors():
+        rows = (
+            db.table("law_school_costs")
+            .select(PUBLISHED_COLUMNS)
+            .eq("directory_school_id", str(school.directory_school_id))
+            .execute()
+            .data
+        )
+    if not rows:
+        return None
+    rows.sort(key=lambda r: CATEGORY_ORDER.index(r["tuition_category"]))
+    options = [
+        PublishedCostOption(
+            label=TUITION_CATEGORY_LABELS[row["tuition_category"]],
+            **{k: row[k] for k in ("tuition_category", *EXPENSE_FIELDS, "source_url", "notes")},
+        )
+        for row in rows
+    ]
+    return PublishedCosts(coa_year=rows[0]["coa_year"], currency=rows[0]["currency"], options=options)

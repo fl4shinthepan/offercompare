@@ -14,6 +14,9 @@ export const SCHOLARSHIP_TYPES = [
 ] as const;
 export type ScholarshipType = (typeof SCHOLARSHIP_TYPES)[number];
 
+/** Which expense lines count toward totals. Excluded amounts are kept, just not counted. */
+export type CostScope = "all" | "tuition_only" | "living_only";
+
 export type Offer = {
   id: string;
   school_id: string;
@@ -23,6 +26,7 @@ export type Offer = {
   scholarship_duration_years: number | null;
   deposit_amount: string | null;
   notes: string | null;
+  cost_scope: CostScope;
   created_at: string;
   updated_at: string;
 };
@@ -35,6 +39,7 @@ export type OfferInput = {
   scholarship_duration_years: string;
   deposit_amount: string;
   notes: string;
+  cost_scope: CostScope;
 };
 
 export const COST_FIELDS = [
@@ -95,4 +100,36 @@ export const saveCosts = (
   apiFetch<Costs>(`${base(schoolId)}/costs`, {
     method: "PUT",
     body: JSON.stringify({ years }),
+  });
+
+// ---------- Published cost of attendance (read-only reference data) ----------
+
+/** The seven expense lines a school's cost of attendance can fill. Aid is never prefilled. */
+export const EXPENSE_FIELDS = [
+  "tuition",
+  "mandatory_fees",
+  "housing",
+  "food",
+  "transportation",
+  "health_insurance",
+  "other_expenses",
+] as const satisfies readonly CostField[];
+
+export type PublishedCostOption = {
+  tuition_category: string;
+  label: string;
+  source_url: string;
+  notes: string | null;
+} & Record<(typeof EXPENSE_FIELDS)[number], string | null>;
+
+export type PublishedCosts = {
+  coa_year: string;
+  currency: "USD" | "CAD";
+  options: PublishedCostOption[];
+};
+
+/** Resolves to null when the school isn't linked to the directory or has no published figures. */
+export const getPublishedCosts = (schoolId: string) =>
+  apiFetch<PublishedCosts | null>(`${base(schoolId)}/published-costs`, {
+    cache: "no-store",
   });
