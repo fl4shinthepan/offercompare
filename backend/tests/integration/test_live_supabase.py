@@ -494,6 +494,16 @@ def test_comparison_through_api_and_isolation(api, accounts):
         assert nets == ["150000.00", "165000.00"]
         assert body["lowest_net_cost_school_ids"] == [ids["A"]]
 
+        # Phase 7: scenario B on School A, without changing the saved offer.
+        scenario = api.post("/api/scenarios/calculate", headers=a,
+                            json={"school_id": ids["A"], "scenario": "lost_after_year_1"})
+        assert scenario.status_code == 200, scenario.text
+        assert scenario.json()["revised"]["net_cost"]["value"] == "210000.00"
+        saved = api.get(f"/api/schools/{ids['A']}/costs", headers=a).json()
+        assert [y["scholarship_amount"] for y in saved["years"]] == ["30000.00"] * 3
+        assert api.post("/api/scenarios/calculate", headers=b,
+                        json={"school_id": ids["A"], "scenario": "original"}).status_code == 404
+
         # User B can't compare (or see) A's schools.
         other = api.post("/api/comparisons", headers=b, json={"school_ids": [ids["A"], ids["B"]]})
         assert other.status_code == 404

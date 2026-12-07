@@ -4,7 +4,7 @@ A running record of what has been built, why, and how to pick the work back up.
 **Read this first**, then `README.md` (setup, architecture, API) and `PROJECT_SPEC.md` (requirements).
 Update this file at the end of every phase, in the same commit as the phase.
 
-_Last updated: 2026-12-07 (Phase 6 done; Phase 7 next)_
+_Last updated: 2026-12-07 (Phase 7 done; Phase 8 next)_
 
 ---
 
@@ -20,8 +20,8 @@ _Last updated: 2026-12-07 (Phase 6 done; Phase 7 next)_
 | 4.5 | Published cost-of-attendance prefill + "what counts" checkboxes | ✅ Done | see git log |
 | 5 | Python financial calculations (`Decimal`) | ✅ Done | see git log |
 | 6 | Side-by-side comparison (2–4 schools) | ✅ Done | see git log |
-| 7 | Scholarship scenarios (A–D) | ⏳ Next | — |
-| 8 | Testing and refinement | — | — |
+| 7 | Scholarship scenarios (A–D) | ✅ Done | see git log |
+| 8 | Testing and refinement | ⏳ Next | — |
 | 9 | Vercel deployment (two projects) | — | — |
 
 - **Repo:** https://github.com/fl4shinthepan/offercompare (public, branch `main`)
@@ -43,9 +43,9 @@ Test commands:
 
 | What | Command | Last result |
 |---|---|---|
-| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 159 passed |
+| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 174 passed |
 | Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 23 passed |
-| Frontend tests | `cd frontend && npm test` | 31 passed |
+| Frontend tests | `cd frontend && npm test` | 32 passed |
 | Types / lint / build | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | clean |
 
 The live tests reuse two fictional accounts whose generated passwords live in the git-ignored `backend/.test-accounts.local.json`.
@@ -279,8 +279,35 @@ The live tests reuse two fictional accounts whose generated passwords live in th
 
 ---
 
-## 7. Next up: Phase 7 checklist (from PROJECT_SPEC §10)
-- [ ] `POST /api/scenarios/calculate` in a separate Python module. It must never modify the saved offer. Scenarios: A original; B lost after Year 1 (Years 2–3 scholarship = $0); C reduced 50% in Years 2–3; D custom Year 2 and Year 3 scholarship.
-- [ ] Outputs: original vs revised 3-year net cost, the dollar difference, the percentage difference (only when meaningful), and a year-by-year breakdown. Label it hypothetical, not a prediction.
-- [ ] Reuse `calculations.py`; treat missing values the same way, explicitly.
-- [ ] Frontend scenario page; tests for every scenario.
+### Phase 7 — Scholarship scenarios
+- **Backend**
+  - `services/scenarios.py` holds pure functions. `apply_scenario()` returns revised *copies* of the three years and changes only the Year 2–3 scholarship:
+    - B (`lost_after_year_1`) sets them to $0.
+    - C (`reduced_50`) halves them, rounded to cents half-up; a blank stays blank.
+    - D (`custom`) uses the two amounts given.
+  - `percent_change()` returns a value to 0.1%, or `None` when the original is $0 or either figure is incomplete.
+  - `run_scenario()` reuses `calculate_three_year_totals`, so blanks are handled exactly as in Phase 5.
+  - `POST /api/scenarios/calculate` (`routers/scenarios.py`, `services/scenario_service.py`, `models/scenarios.py`). `ScenarioInput` uses `extra="forbid"`; custom amounts are required for D and rejected otherwise.
+  - The school is loaded with `get_school` under the user's token (404 otherwise); no saved costs → 409. Nothing is written to the database.
+  - Every result carries a `hypothetical_note` ("Hypothetical scenario, not a prediction…") and the usual disclaimer.
+- **Frontend**
+  - `/scenarios` (`components/scenarios/ScenariosView.tsx`) has a school picker synced to `?school=`.
+  - It shows A (original), calculates B and C automatically, and has a D form for custom Year 2 and Year 3 amounts with field errors.
+  - Each card shows the revised 3-year net cost, the difference (amber when worse, teal when cheaper), the percent, and a year table with the original scholarship struck through.
+  - `formatMoneyChange()` in `lib/format.ts` formats signed differences.
+  - Links: "Try scenarios →" under the school's totals, and a "Scholarship scenarios" button on the dashboard.
+- **Tests:** `tests/test_scenarios.py` (15 tests) covers demo School A for every scenario (A $150k; B $210k, +$60,000, +40.0%; C $180k; D), half-cent rounding, the input left unmodified, validation 422s, 409, 404 and 401, and incomplete inputs giving a null percent. The live test runs scenario B, checks the saved offer is unchanged, and that user B gets 404.
+- **Browser-verified (desktop and 375 px)**
+  - Fictional School A showed A $150,000, B $210,000 (+$60,000, +40.0%), C $180,000 (+$30,000, +20.0%), and D with $40,000 / $35,000 gave $135,000 (−$15,000, −10.0%).
+  - A negative custom amount showed "Amounts can't be negative." next to the box.
+  - The school page still showed the original $30,000 scholarship and $150,000 net cost afterwards.
+  - No sideways scrolling on the phone layout. The test school was deleted afterwards.
+
+---
+
+## 7. Next up: Phase 8 checklist (from PROJECT_SPEC §13–14)
+- [ ] Review pytest coverage against §13: every calculation, all scenarios, zero/full-tuition scholarships, missing/invalid values, decimal precision, unauthorized access, ownership, invalid IDs.
+- [ ] Manual checklist (README): registration without confirmation, login/logout, protected pages, persistence after log out/in, forms and errors, offer editing → recalculation, comparison, scenarios, footer on every page.
+- [ ] Run the §14 demo end to end with fictional data.
+- [ ] Refinements: accessibility pass, error states, expired sessions, the minor duplicate "D —" heading inside the custom scenario card.
+- [ ] Security review: no secrets in the repo, CORS restricted, no RLS bypass.

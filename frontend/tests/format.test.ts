@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, moneyForInput } from "@/lib/format";
+import { formatMoney, formatMoneyChange, moneyForInput } from "@/lib/format";
 
 describe("formatMoney", () => {
   it("shows unknown amounts as a dash, not $0", () => {
@@ -23,5 +23,14 @@ describe("moneyForInput", () => {
     expect(moneyForInput("60000.00")).toBe("60000");
     expect(moneyForInput("60000.50")).toBe("60000.50");
     expect(moneyForInput(null)).toBe("");
+  });
+});
+
+describe("formatMoneyChange", () => {
+  it("adds a sign to differences", () => {
+    expect(formatMoneyChange("60000.00")).toBe("+$60,000");
+    expect(formatMoneyChange("-15000.50")).toBe("−$15,000.50");
+    expect(formatMoneyChange("0.00")).toBe("$0");
+    expect(formatMoneyChange(null)).toBe("—");
   });
 });

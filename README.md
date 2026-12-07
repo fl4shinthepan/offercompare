@@ -23,8 +23,8 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 | 4.5 | Published cost-of-attendance prefill; tuition-only / living-only option | ✅ Done |
 | 5 | Python financial calculations (`Decimal`) | ✅ Done |
 | 6 | Side-by-side comparison | ✅ Done |
-| 7 | Scholarship scenarios | ⏳ Next |
-| 8 | Testing and refinement | — |
+| 7 | Scholarship scenarios | ✅ Done |
+| 8 | Testing and refinement | ⏳ Next |
 | 9 | GitHub + Vercel deployment | — |
 
 ## The problem
@@ -231,7 +231,7 @@ Visit each page and confirm the footer reads exactly `Made for MIS 325.`:
 - [ ] `/login`, `/register`
 - [ ] `/dashboard`, `/settings`
 - [ ] `/schools/new`, `/schools/<id>`, `/schools/<id>/edit`, `/schools/<id>/offer`
-- [ ] Compare, scenarios (later phases)
+- [ ] `/compare`, `/scenarios`
 - [ ] Any unknown URL (custom 404)
 
 ## Supabase setup
@@ -317,6 +317,7 @@ Interactive docs (when the backend is running): http://localhost:8000/api/docs. 
 | GET | `/api/schools/{id}/summary` | Calculated expenses, gift aid, net cost and funding gap, per year and over 3 years | `has_costs` is false until costs are saved. Each figure is `{value, complete, missing}`; `currency` is `USD` or `CAD`; includes a disclaimer |
 | GET | `/api/schools/{id}/published-costs` | The linked directory school's published cost of attendance | `null` if the school isn't linked or has no data; options listed out-of-state first |
 | POST | `/api/comparisons` | Compare 2–4 of your schools side by side | Body `{"school_ids": [...]}`. Fewer than 2, more than 4, duplicates or bad IDs → `422`; another user's school → `404`. Returns each school's status, deadline, Year 1–3 tuition & fees and scholarship, 3-year totals and renewal terms. `lowest_net_cost_school_ids` is empty, with a `ranking_note`, when ranking would mislead (blank amounts, no costs yet, or mixed USD/CAD) |
+| POST | `/api/scenarios/calculate` | Hypothetical scholarship scenario for one school | Body `{"school_id", "scenario"}` with `scenario` = `original`, `lost_after_year_1`, `reduced_50` or `custom` (`custom` also needs `custom_year_2_scholarship` and `custom_year_3_scholarship`; other scenarios reject them → `422`). Only Years 2–3 scholarship change; the saved offer is never modified. Returns original vs revised totals, the dollar difference, the percent change (`null` when the original is $0 or an amount is blank) and a year-by-year breakdown. `409` if no costs saved; `404` if not your school |
 | GET | `/api/directory?q=&country=` | Search the law school directory (max 25, A–Z) | Every word in `q` must match name, abbreviation, university, city or state/province; accents ignored. `country` is `US` or `CA` |
 | GET | `/api/directory/{id}` | One directory entry | `404` if unknown |
 

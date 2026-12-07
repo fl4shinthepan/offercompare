@@ -232,7 +232,15 @@ export default function OfferSummary({ schoolId }: { schoolId: string }) {
             “—” means not entered yet (unknown), which is different from $0.
           </p>
           {summary ? (
-            <CostTotals summary={summary} />
+            <>
+              <CostTotals summary={summary} />
+              <Link
+                href={`/scenarios?school=${schoolId}`}
+                className="mt-3 inline-block text-sm font-medium text-teal-700 hover:underline"
+              >
+                What if the scholarship changes? Try scenarios →
+              </Link>
+            </>
           ) : (
             <p className="mt-4 text-sm text-amber-800">
               Totals couldn&apos;t be calculated right now. Reload the page to

@@ -48,3 +48,15 @@ export function moneyForInput(amount: string | null | undefined): string {
   if (!amount) return "";
   return amount.endsWith(".00") ? amount.slice(0, -3) : amount;
 }
+
+/**
+ * Format a signed money difference from the API ("-15000.00") as "−$15,000"
+ * or "+$60,000". Display only; the sign and amount come from Python.
+ */
+export function formatMoneyChange(amount: string | null | undefined): string {
+  if (amount === null || amount === undefined || amount === "") return "—";
+  const negative = amount.trim().startsWith("-");
+  const formatted = formatMoney(amount.trim().replace(/^[-+]/, ""));
+  if (/^\$0(\.0+)?$/.test(formatted)) return "$0";
+  return `${negative ? "−" : "+"}${formatted}`;
+}
