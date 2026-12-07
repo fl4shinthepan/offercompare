@@ -122,6 +122,11 @@ def calculate_annual_expenses(year: Any, scope: CostScope = CostScope.ALL) -> Am
     return _sum_fields(year, counted_expenses(CostScope(scope)))
 
 
+def calculate_tuition_and_fees(year: Any) -> Amount:
+    """Tuition + mandatory fees for one year, as entered (for display; ignores cost_scope)."""
+    return _sum_fields(year, ("tuition", "mandatory_fees"))
+
+
 def calculate_gift_aid(year: Any) -> Amount:
     """Scholarship + additional grants for one year."""
     return _sum_fields(year, GIFT_AID_FIELDS)

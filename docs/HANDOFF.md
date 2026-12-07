@@ -4,7 +4,7 @@ A running record of what has been built, why, and how to pick the work back up.
 **Read this first**, then `README.md` (setup, architecture, API) and `PROJECT_SPEC.md` (requirements).
 Update this file at the end of every phase, in the same commit as the phase.
 
-_Last updated: 2026-12-07 (Phase 5 done; Phase 6 next)_
+_Last updated: 2026-12-07 (Phase 6 done; Phase 7 next)_
 
 ---
 
@@ -19,8 +19,8 @@ _Last updated: 2026-12-07 (Phase 5 done; Phase 6 next)_
 | 4 | Financial offer entry (scholarships, 3 years of costs) | ✅ Done | see git log |
 | 4.5 | Published cost-of-attendance prefill + "what counts" checkboxes | ✅ Done | see git log |
 | 5 | Python financial calculations (`Decimal`) | ✅ Done | see git log |
-| 6 | Side-by-side comparison (2–4 schools) | ⏳ Next | — |
-| 7 | Scholarship scenarios (A–D) | — | — |
+| 6 | Side-by-side comparison (2–4 schools) | ✅ Done | see git log |
+| 7 | Scholarship scenarios (A–D) | ⏳ Next | — |
 | 8 | Testing and refinement | — | — |
 | 9 | Vercel deployment (two projects) | — | — |
 
@@ -43,8 +43,8 @@ Test commands:
 
 | What | Command | Last result |
 |---|---|---|
-| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 150 passed |
-| Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 22 passed |
+| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 159 passed |
+| Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 23 passed |
 | Frontend tests | `cd frontend && npm test` | 31 passed |
 | Types / lint / build | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | clean |
 
@@ -133,7 +133,7 @@ The live tests reuse two fictional accounts whose generated passwords live in th
   - `DashboardView` (4 cards, deadlines, list, empty state), `SchoolForm` (add/edit, server field errors), `SchoolDetail`, `EditSchool`, `SchoolCard`, `StatusBadge`.
   - `ConfirmDeleteDialog` (native `<dialog>`), `Notice`.
   - `apiFetch` redirects to `/login?expired=1` on 401 and handles 204.
-- The "Compare schools" button is hidden until Phase 6.
+- The "Compare schools" button on the dashboard appears once there are 2+ schools (Phase 6).
 - Browser-verified: add → view → edit → delete, HTML escaping in notes, 404 page, mobile layout.
 
 ### Phase 3.5 — Law school directory
@@ -251,9 +251,36 @@ The live tests reuse two fictional accounts whose generated passwords live in th
 
 ---
 
-## 7. Next up: Phase 6 checklist (from PROJECT_SPEC §11)
-- [ ] `POST /api/comparisons` with 2–4 school IDs. Validate the count and ownership: another user's ID → 404, duplicates and bad UUIDs → 422. Reuse `calculate_three_year_totals`.
-- [ ] Per school, show: name, status, annual tuition & fees, annual scholarships, 3-year expenses, 3-year gift aid, 3-year net cost, 3-year funding gap, renewal conditions and deposit deadline.
-- [ ] Highlight the lowest net cost only among complete schools in the same currency. Explain missing data (and mixed USD/CAD) instead of ranking misleadingly.
-- [ ] Frontend: a school picker plus a comparison page. Re-enable the "Compare schools" button (hidden since Phase 3). Make it work at 375 px.
-- [ ] Tests: ownership, count limits, missing data, the demo A vs B ranking (A $150k is lowest).
+### Phase 6 — Side-by-side comparison
+- **Backend**
+  - `POST /api/comparisons` (`routers/comparisons.py`, `services/comparison_service.py`, `models/comparison.py`).
+  - `ComparisonInput` requires 2–4 unique UUIDs and uses `extra="forbid"`.
+  - Each school is loaded with `get_school` under the user's token, so another user's ID returns 404. The offer and costs come from `offer_service.find_offer` / `read_costs`, which were made public for this. That is 3 queries per school.
+  - It reuses `calculate_three_year_totals`, plus a new `calculate_tuition_and_fees()` for display, which ignores scope.
+- **Ranking (`_rank`)** highlights the lowest 3-year net cost, with ties all highlighted, only when:
+  - every school has costs saved,
+  - every net cost is complete, and
+  - all the schools share one currency.
+  Otherwise `lowest_net_cost_school_ids` is empty and `ranking_note` explains why, naming the schools.
+- **Frontend**
+  - `/compare` (`components/compare/CompareView.tsx`) shows a checkbox picker of the user's schools, at most 4; the rest are disabled once 4 are chosen.
+  - The selection is local state, mirrored into `?ids=` so a comparison can be bookmarked. Only the user's own IDs are kept.
+  - `ComparisonResults.tsx` renders a table with one column per school on ≥640 px and one card per school on phones. Both share one `ROWS` definition.
+  - The lowest school gets a teal column/card and a "Lowest net cost" pill. Incomplete figures are starred, a ranking note appears when needed, and the disclaimer is shown.
+  - The dashboard shows a "Compare schools" button when there are 2+ schools.
+- **Tests:** `tests/test_comparisons.py` (9 tests) covers demo A vs B (A highlighted), ties, blank amounts, no costs, mixed currencies, scholarship terms and scope, count/duplicate/bad-ID limits, 404 and 401. The live test compares A and B ($150k vs $165k) and checks that user B gets 404.
+- **Browser-verified (desktop and 375 px)**
+  - Fictional Schools A and B: A ($150,000) was highlighted and B was $165,000.
+  - Adding School C with no costs showed the note "Sample Law School C has no costs saved yet" and nothing was highlighted.
+  - The phone cards don't scroll sideways, and the bookmarked `?ids=` URL restored the selection.
+  - **Bug found and fixed:** two quick checkbox clicks lost the first one, because the selection was read back from the URL before it updated. It is now local state.
+  - The test schools were deleted afterwards.
+- Dev-server pages take 8–16 s to appear because of on-demand compiling. The API calls themselves take under 0.5 s.
+
+---
+
+## 7. Next up: Phase 7 checklist (from PROJECT_SPEC §10)
+- [ ] `POST /api/scenarios/calculate` in a separate Python module. It must never modify the saved offer. Scenarios: A original; B lost after Year 1 (Years 2–3 scholarship = $0); C reduced 50% in Years 2–3; D custom Year 2 and Year 3 scholarship.
+- [ ] Outputs: original vs revised 3-year net cost, the dollar difference, the percentage difference (only when meaningful), and a year-by-year breakdown. Label it hypothetical, not a prediction.
+- [ ] Reuse `calculations.py`; treat missing values the same way, explicitly.
+- [ ] Frontend scenario page; tests for every scenario.

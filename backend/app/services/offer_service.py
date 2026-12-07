@@ -39,7 +39,7 @@ OFFER_COLUMNS = (
 COST_COLUMNS = "academic_year, " + ", ".join(COST_FIELDS) + ", updated_at"
 
 
-def _find_offer(db: Client, school_id: UUID) -> dict | None:
+def find_offer(db: Client, school_id: UUID) -> dict | None:
     with database_errors():
         rows = (
             db.table("offers").select(OFFER_COLUMNS).eq("school_id", str(school_id)).execute().data
@@ -50,7 +50,7 @@ def _find_offer(db: Client, school_id: UUID) -> dict | None:
 def get_offer(db: Client, school_id: UUID) -> Offer | None:
     """The school's offer, or None if no offer has been entered yet."""
     get_school(db, school_id)  # 404 if the school isn't the user's
-    row = _find_offer(db, school_id)
+    row = find_offer(db, school_id)
     return Offer.model_validate(row) if row else None
 
 
@@ -59,14 +59,14 @@ def save_offer(db: Client, school_id: UUID, data: OfferInput) -> Offer:
     payload = {"school_id": str(school_id), **data.model_dump(mode="json")}
     with database_errors():
         db.table("offers").upsert(payload, on_conflict="school_id").execute()
-    return Offer.model_validate(_find_offer(db, school_id))
+    return Offer.model_validate(find_offer(db, school_id))
 
 
 def _empty_year(year: int) -> YearCosts:
     return YearCosts(academic_year=year)
 
 
-def _read_costs(db: Client, offer_id: str) -> Costs:
+def read_costs(db: Client, offer_id: str) -> Costs:
     with database_errors():
         rows = (
             db.table("annual_costs")
@@ -89,15 +89,15 @@ def _read_costs(db: Client, offer_id: str) -> Costs:
 
 def get_costs(db: Client, school_id: UUID) -> Costs:
     get_school(db, school_id)
-    offer = _find_offer(db, school_id)
+    offer = find_offer(db, school_id)
     if not offer:
         return Costs(saved=False, years=[_empty_year(y) for y in (1, 2, 3)])
-    return _read_costs(db, offer["id"])
+    return read_costs(db, offer["id"])
 
 
 def save_costs(db: Client, school_id: UUID, data: CostsInput) -> Costs:
     get_school(db, school_id)
-    offer = _find_offer(db, school_id)
+    offer = find_offer(db, school_id)
     if not offer:
         # Costs belong to an offer (annual_costs.offer_id), so it must exist first.
         raise HTTPException(status_code=409, detail="Save the scholarship details first.")
@@ -105,7 +105,7 @@ def save_costs(db: Client, school_id: UUID, data: CostsInput) -> Costs:
     with database_errors():
         # One request = one SQL statement, so all three years save together or not at all.
         db.table("annual_costs").upsert(rows, on_conflict="offer_id,academic_year").execute()
-    return _read_costs(db, offer["id"])
+    return read_costs(db, offer["id"])
 
 
 # ------------------------------------------- published cost of attendance

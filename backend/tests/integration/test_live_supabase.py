@@ -464,3 +464,39 @@ def test_published_costs_readable_not_writable_and_prefill_endpoint(api, account
         assert body["options"] and all(o["source_url"].startswith("http") for o in body["options"])
     finally:
         assert api.delete(f"/api/schools/{school_id}", headers=headers).status_code == 204
+
+
+# ---------------------------------------------------------------- comparison API (Phase 6)
+
+def test_comparison_through_api_and_isolation(api, accounts):
+    _, session_a = _login(accounts["a"])
+    _, session_b = _login(accounts["b"])
+    a, b = _auth(session_a), _auth(session_b)
+    zeros = {f: "0" for f in ("mandatory_fees", "housing", "food", "transportation",
+                              "health_insurance", "additional_grants", "personal_contribution")}
+    demo = {  # PROJECT_SPEC §14 (fictional)
+        "A": {"tuition": "60000", "other_expenses": "20000", "scholarship_amount": "30000"},
+        "B": {"tuition": "50000", "other_expenses": "25000", "scholarship_amount": "20000"},
+    }
+    ids = {}
+    try:
+        for label, amounts in demo.items():
+            created = api.post("/api/schools", headers=a, json={"name": f"{TEST_SCHOOL_PREFIX} Compare {label}"})
+            assert created.status_code == 201, created.text
+            ids[label] = created.json()["id"]
+            assert api.put(f"/api/schools/{ids[label]}/offer", headers=a, json={}).status_code == 200
+            years = [{"academic_year": n, **zeros, **amounts} for n in (1, 2, 3)]
+            saved = api.put(f"/api/schools/{ids[label]}/costs", headers=a, json={"years": years})
+            assert saved.status_code == 200, saved.text
+
+        body = api.post("/api/comparisons", headers=a, json={"school_ids": [ids["A"], ids["B"]]}).json()
+        nets = [s["three_year"]["net_cost"]["value"] for s in body["schools"]]
+        assert nets == ["150000.00", "165000.00"]
+        assert body["lowest_net_cost_school_ids"] == [ids["A"]]
+
+        # User B can't compare (or see) A's schools.
+        other = api.post("/api/comparisons", headers=b, json={"school_ids": [ids["A"], ids["B"]]})
+        assert other.status_code == 404
+    finally:
+        for school_id in ids.values():
+            assert api.delete(f"/api/schools/{school_id}", headers=a).status_code == 204

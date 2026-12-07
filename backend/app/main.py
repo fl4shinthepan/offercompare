@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import directory, health, me, offers, schools
+from app.routers import comparisons, directory, health, me, offers, schools
 
 logger = logging.getLogger("offercompare")
 settings = get_settings()
@@ -75,3 +75,4 @@ app.include_router(me.router)
 app.include_router(schools.router)
 app.include_router(offers.router)
 app.include_router(directory.router)
+app.include_router(comparisons.router)

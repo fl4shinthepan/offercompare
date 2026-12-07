@@ -88,7 +88,14 @@ export default function DashboardView() {
           <Link href="/schools/new" className={primaryButton}>
             Add school
           </Link>
-          {/* "Compare schools" button is added with the comparison page (Phase 6). */}
+          {state.kind === "ready" && state.schools.length >= 2 && (
+            <Link
+              href="/compare"
+              className="inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              Compare schools
+            </Link>
+          )}
         </div>
       </div>
 

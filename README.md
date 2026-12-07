@@ -22,8 +22,8 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 | 4 | Financial offer entry (scholarship details, Year 1–3 costs) | ✅ Done |
 | 4.5 | Published cost-of-attendance prefill; tuition-only / living-only option | ✅ Done |
 | 5 | Python financial calculations (`Decimal`) | ✅ Done |
-| 6 | Side-by-side comparison | ⏳ Next |
-| 7 | Scholarship scenarios | — |
+| 6 | Side-by-side comparison | ✅ Done |
+| 7 | Scholarship scenarios | ⏳ Next |
 | 8 | Testing and refinement | — |
 | 9 | GitHub + Vercel deployment | — |
 
@@ -316,6 +316,7 @@ Interactive docs (when the backend is running): http://localhost:8000/api/docs. 
 | PUT | `/api/schools/{id}/costs` | Create or replace all three years | Body `{"years": [3 entries]}`; saved in one statement; `409` if no offer yet |
 | GET | `/api/schools/{id}/summary` | Calculated expenses, gift aid, net cost and funding gap, per year and over 3 years | `has_costs` is false until costs are saved. Each figure is `{value, complete, missing}`; `currency` is `USD` or `CAD`; includes a disclaimer |
 | GET | `/api/schools/{id}/published-costs` | The linked directory school's published cost of attendance | `null` if the school isn't linked or has no data; options listed out-of-state first |
+| POST | `/api/comparisons` | Compare 2–4 of your schools side by side | Body `{"school_ids": [...]}`. Fewer than 2, more than 4, duplicates or bad IDs → `422`; another user's school → `404`. Returns each school's status, deadline, Year 1–3 tuition & fees and scholarship, 3-year totals and renewal terms. `lowest_net_cost_school_ids` is empty, with a `ranking_note`, when ranking would mislead (blank amounts, no costs yet, or mixed USD/CAD) |
 | GET | `/api/directory?q=&country=` | Search the law school directory (max 25, A–Z) | Every word in `q` must match name, abbreviation, university, city or state/province; accents ignored. `country` is `US` or `CA` |
 | GET | `/api/directory/{id}` | One directory entry | `404` if unknown |
 
