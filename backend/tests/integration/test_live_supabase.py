@@ -256,3 +256,51 @@ def test_sign_out_revokes_refresh_token(accounts):
     client.auth.sign_out()
     with pytest.raises(Exception):
         _anon_client().auth.refresh_session(session.refresh_token)
+
+
+# ---------------------------------------------------------------- schools API (Phase 3)
+
+def _auth(session) -> dict:
+    return {"Authorization": f"Bearer {session.access_token}"}
+
+
+def test_school_crud_through_api_and_isolation(api, accounts):
+    # Fresh logins (the sign-out test above revoked B's earlier session).
+    _, session_a = _login(accounts["a"])
+    _, session_b = _login(accounts["b"])
+    a, b = _auth(session_a), _auth(session_b)
+
+    created = api.post("/api/schools", headers=a, json={
+        "name": f"{TEST_SCHOOL_PREFIX} API", "city": "Austin", "state": "TX",
+        "website_url": "law.example.edu", "admission_status": "Accepted",
+        "deposit_deadline": "2099-04-15",
+    })
+    assert created.status_code == 201, created.text
+    school = created.json()
+    school_id = school["id"]
+    try:
+        assert school["website_url"] == "https://law.example.edu"
+
+        # Owner can list, read and update.
+        assert school_id in [s["id"] for s in api.get("/api/schools", headers=a).json()]
+        assert api.get(f"/api/schools/{school_id}", headers=a).status_code == 200
+        patched = api.patch(f"/api/schools/{school_id}", headers=a, json={"admission_status": "Waitlisted"})
+        assert patched.status_code == 200 and patched.json()["admission_status"] == "Waitlisted"
+
+        # Dashboard reflects the new school and its deadline.
+        summary = api.get("/api/dashboard", headers=a).json()
+        assert summary["total_schools"] >= 1
+        assert school_id in [d["school_id"] for d in summary["upcoming_deadlines"]]
+
+        # The other user can't see, change, or delete it: all look like 404.
+        assert school_id not in [s["id"] for s in api.get("/api/schools", headers=b).json()]
+        assert api.get(f"/api/schools/{school_id}", headers=b).status_code == 404
+        assert api.patch(f"/api/schools/{school_id}", headers=b, json={"name": "Hacked"}).status_code == 404
+        assert api.delete(f"/api/schools/{school_id}", headers=b).status_code == 404
+        assert api.get(f"/api/schools/{school_id}", headers=a).json()["name"] == f"{TEST_SCHOOL_PREFIX} API"
+
+        # Server-side validation also rejects bad input.
+        assert api.post("/api/schools", headers=a, json={"name": ""}).status_code == 422
+    finally:
+        assert api.delete(f"/api/schools/{school_id}", headers=a).status_code == 204
+    assert api.get(f"/api/schools/{school_id}", headers=a).status_code == 404

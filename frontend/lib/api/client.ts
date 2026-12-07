@@ -18,10 +18,21 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
+    /** Per-field messages from a 422 response, e.g. { name: "School name is required." } */
+    public readonly fieldErrors: Record<string, string> = {},
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+/** Send the user to log in again when the API says the session is gone. */
+function redirectToLogin() {
+  if (typeof window === "undefined") return;
+  const next = encodeURIComponent(window.location.pathname + window.location.search);
+  // A full page load (not router.push) so no stale signed-in UI survives.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign(`/login?expired=1&next=${next}`);
 }
 
 type ApiFetchOptions = RequestInit & {
@@ -45,7 +56,10 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
   const authHeaders: Record<string, string> = {};
   if (auth) {
     const token = await getAccessToken();
-    if (!token) throw new ApiError("You are not signed in.", 401);
+    if (!token) {
+      redirectToLogin();
+      throw new ApiError("You are not signed in.", 401);
+    }
     authHeaders.Authorization = `Bearer ${token}`;
   }
 
@@ -67,15 +81,20 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
 
   if (!response.ok) {
     let message = `Request failed (${response.status}).`;
+    let fieldErrors: Record<string, string> = {};
     try {
       const body = await response.json();
       if (typeof body?.detail === "string") message = body.detail;
+      if (body?.errors && typeof body.errors === "object") fieldErrors = body.errors;
     } catch {
       // Response was not JSON; keep the generic message.
     }
-    throw new ApiError(message, response.status);
+    if (response.status === 401 && auth) redirectToLogin();
+    throw new ApiError(message, response.status, fieldErrors);
   }
 
+  // 204 No Content (e.g. after DELETE) has no body to parse.
+  if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
@@ -89,14 +108,4 @@ export type HealthResponse = {
 
 export function getHealth(): Promise<HealthResponse> {
   return apiFetch<HealthResponse>("/api/health", { auth: false, cache: "no-store" });
-}
-
-export type MeResponse = {
-  id: string;
-  email: string | null;
-  school_count: number;
-};
-
-export function getMe(): Promise<MeResponse> {
-  return apiFetch<MeResponse>("/api/me", { cache: "no-store" });
 }

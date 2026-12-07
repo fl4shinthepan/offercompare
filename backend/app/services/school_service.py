@@ -1,0 +1,121 @@
+"""
+Database operations for law schools.
+
+Every function receives `db`, a Supabase client that acts AS the signed-in
+user (see supabase_service.py). Row Level Security therefore limits every
+query to that user's rows automatically: another user's school simply
+looks like it doesn't exist, which we report as 404.
+
+`user_id` is never taken from the request. The database fills it in from
+the verified token (column default `auth.uid()`), and the RLS insert
+policy rejects anything else.
+"""
+
+from datetime import date
+from uuid import UUID
+
+from fastapi import HTTPException
+from supabase import Client
+
+from app.models.schools import (
+    DashboardSummary,
+    School,
+    SchoolCreate,
+    SchoolUpdate,
+    UpcomingDeadline,
+)
+from app.services.db_errors import database_errors
+
+SCHOOL_COLUMNS = (
+    "id, name, city, state, website_url, admission_status, offer_received_date, "
+    "deposit_deadline, notes, created_at, updated_at"
+)
+
+
+def _not_found() -> HTTPException:
+    return HTTPException(status_code=404, detail="School not found.")
+
+
+def list_schools(db: Client) -> list[School]:
+    with database_errors():
+        rows = (
+            db.table("schools")
+            .select(SCHOOL_COLUMNS)
+            .order("created_at", desc=True)
+            .execute()
+            .data
+        )
+    return [School.model_validate(row) for row in rows]
+
+
+def get_school(db: Client, school_id: UUID) -> School:
+    with database_errors():
+        rows = db.table("schools").select(SCHOOL_COLUMNS).eq("id", str(school_id)).execute().data
+    if not rows:
+        raise _not_found()
+    return School.model_validate(rows[0])
+
+
+def create_school(db: Client, data: SchoolCreate) -> School:
+    payload = data.model_dump(mode="json")
+    with database_errors():
+        rows = db.table("schools").insert(payload).execute().data
+    return School.model_validate(rows[0])
+
+
+def update_school(db: Client, school_id: UUID, data: SchoolUpdate) -> School:
+    # exclude_unset: only change the fields the client actually sent.
+    payload = data.model_dump(mode="json", exclude_unset=True)
+    if not payload:
+        return get_school(db, school_id)
+    with database_errors():
+        rows = db.table("schools").update(payload).eq("id", str(school_id)).execute().data
+    if not rows:
+        raise _not_found()
+    return School.model_validate(rows[0])
+
+
+def delete_school(db: Client, school_id: UUID) -> None:
+    """Deletes the school; its offer and annual costs cascade in the database."""
+    with database_errors():
+        rows = db.table("schools").delete().eq("id", str(school_id)).execute().data
+    if not rows:
+        raise _not_found()
+
+
+def dashboard_summary(db: Client, today: date | None = None) -> DashboardSummary:
+    today = today or date.today()
+    with database_errors():
+        schools = (
+            db.table("schools")
+            .select("id, name, admission_status, deposit_deadline")
+            .execute()
+            .data
+        )
+        offers = db.table("offers").select("id, scholarship_type").execute().data
+
+    upcoming = []
+    for school in schools:
+        deadline = school.get("deposit_deadline")
+        if not deadline:
+            continue
+        deadline_date = date.fromisoformat(deadline)
+        if deadline_date >= today:
+            upcoming.append(
+                UpcomingDeadline(
+                    school_id=school["id"],
+                    school_name=school["name"],
+                    deposit_deadline=deadline_date,
+                    days_remaining=(deadline_date - today).days,
+                )
+            )
+    upcoming.sort(key=lambda d: d.deposit_deadline)
+
+    return DashboardSummary(
+        total_schools=len(schools),
+        total_offers=len(offers),
+        accepted_schools=sum(1 for s in schools if s["admission_status"] == "Accepted"),
+        conditional_scholarships=sum(1 for o in offers if o["scholarship_type"] == "Conditional"),
+        lowest_three_year_net_cost=None,
+        upcoming_deadlines=upcoming[:5],
+    )

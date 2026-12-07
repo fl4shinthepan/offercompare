@@ -17,8 +17,8 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 |---|---|---|
 | 1 | Project setup, homepage, footer, FastAPI health check | ✅ Done |
 | 2 | Supabase schema, email/password auth, RLS | ✅ Done |
-| 3 | Law school management (CRUD) | ⏳ Next |
-| 4 | Financial offer entry | — |
+| 3 | Law school management (CRUD) | ✅ Done |
+| 4 | Financial offer entry | ⏳ Next |
 | 5 | Python financial calculations | — |
 | 6 | Side-by-side comparison | — |
 | 7 | Scholarship scenarios | — |
@@ -92,16 +92,20 @@ Vercel also offers **Services** (one project, `vercel.json` routes `/api/*` to P
 ```
 offercompare/
 ├── frontend/                  Next.js app (Vercel project #1)
-│   ├── app/                   Routes: /, /login, /register, /dashboard, /settings, 404, errors
+│   ├── app/                   Routes: /, /login, /register, /dashboard, /settings,
+│   │                          /schools/new, /schools/[schoolId], /schools/[schoolId]/edit, 404, errors
 │   ├── proxy.ts               Runs before each request: refreshes session, guards private pages
 │   ├── components/
 │   │   ├── layout/            SiteHeader, SiteFooter ("Made for MIS 325.")
 │   │   ├── auth/              LoginForm, RegisterForm, SignOutButton, FormField
-│   │   ├── dashboard/         AccountConnection (calls protected /api/me)
+│   │   ├── dashboard/         DashboardView, DashboardCard
+│   │   ├── schools/           SchoolForm, SchoolCard, SchoolDetail, EditSchool, StatusBadge
 │   │   ├── status/            ApiStatus (health check)
-│   │   └── ui/                LoadingState, ErrorMessage
+│   │   └── ui/                LoadingState, ErrorMessage, ConfirmDeleteDialog, Notice
 │   ├── lib/
 │   │   ├── api/client.ts      The single place that calls FastAPI (adds Bearer token)
+│   │   ├── api/schools.ts     Typed school/dashboard API functions
+│   │   ├── format.ts          Date and display formatting
 │   │   ├── supabase/          Browser client, server client, proxy session helper
 │   │   ├── auth.ts            getOptionalUser() / requireUser() for Server Components
 │   │   └── validation.ts      Email, password and safe-redirect checks
@@ -112,8 +116,10 @@ offercompare/
 │   │   ├── main.py            FastAPI app, CORS, error handler
 │   │   ├── config.py          Settings from environment variables
 │   │   ├── security/auth.py   Verifies Supabase JWTs (JWKS, ES256)
-│   │   ├── services/supabase_service.py  Per-request Supabase client acting as the user
-│   │   └── routers/           health.py, me.py (GET /api/me)
+│   │   ├── models/schools.py  Pydantic schemas (validation)
+│   │   ├── services/          supabase_service.py (per-request client), school_service.py (CRUD),
+│   │   │                      db_errors.py (safe database error messages)
+│   │   └── routers/           health.py, me.py, schools.py
 │   ├── tests/                 pytest unit tests + tests/integration (live Supabase)
 │   ├── requirements.txt       Runtime deps (installed by Vercel)
 │   ├── requirements-dev.txt   + uvicorn, pytest (local only)
@@ -212,7 +218,8 @@ Visit each page and confirm the footer reads exactly `Made for MIS 325.`:
 - [ ] `/` homepage
 - [ ] `/login`, `/register`
 - [ ] `/dashboard`, `/settings`
-- [ ] School pages, compare, scenarios (later phases)
+- [ ] `/schools/new`, `/schools/<id>`, `/schools/<id>/edit`
+- [ ] Compare, scenarios (later phases)
 - [ ] Any unknown URL (custom 404)
 
 ## Supabase setup
@@ -253,7 +260,33 @@ To run OfferCompare against your own Supabase project:
 
 **Known auth limitation:** after sign-out, an access token that was already issued stays technically valid until it expires (Supabase's default is 1 hour). FastAPI checks tokens locally for speed, so it does not ask Supabase whether the session was revoked. The browser no longer has the token, so a normal user cannot use it. A copied token would keep working until it expires.
 
+## API reference
+
+Interactive docs (when the backend is running): http://localhost:8000/api/docs. Every route except health requires `Authorization: Bearer <Supabase access token>`.
+
+| Method | Path | Purpose | Notes |
+|---|---|---|---|
+| GET | `/api/health` (also `/health`) | API is running | Public |
+| GET | `/api/me` | Current user + school count | |
+| GET | `/api/schools` | List my schools (newest first) | |
+| POST | `/api/schools` | Add a school | `201`; unknown fields rejected; website gets `https://` if missing |
+| GET | `/api/schools/{id}` | One school | `404` if missing **or owned by someone else**; `422` if the ID isn't a UUID |
+| PATCH | `/api/schools/{id}` | Change only the fields sent | Sending `null` clears an optional field; name and status can't be cleared |
+| DELETE | `/api/schools/{id}` | Delete a school | `204`; its offer and annual costs are deleted too |
+| GET | `/api/dashboard` | Summary counts and the next 5 deposit deadlines | |
+
+Validation errors return `422` with one message per field:
+
+```json
+{ "detail": "Please correct the highlighted fields.",
+  "errors": { "name": "String should have at least 1 character" } }
+```
+
+Database errors map to safe messages: a `CHECK` violation becomes `422`, a duplicate becomes `409`, anything unexpected becomes `502`. Raw database details are never returned.
+
 ## Known limitations
+
+- **iCloud-synced folders:** if the project lives in an iCloud-synced Desktop or Documents folder, macOS can create copies like `routes.d 2.ts` inside `.next` or `node_modules`, which breaks type checking. Fix it by deleting `frontend/.next` and rebuilding, or move the project to a folder that doesn't sync.
 
 - Educational prototype; figures are user-entered estimates.
 - No email verification, password reset, loan interest, repayment, or inflation modeling in the MVP.
