@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
 import { deleteSchool, getSchool, type School } from "@/lib/api/schools";
 import { formatDate, formatLocation } from "@/lib/format";
+import SchoolBadge from "@/components/schools/SchoolBadge";
 import StatusBadge from "@/components/schools/StatusBadge";
 import ConfirmDeleteDialog from "@/components/ui/ConfirmDeleteDialog";
 import ErrorMessage from "@/components/ui/ErrorMessage";
@@ -119,13 +120,22 @@ export default function SchoolDetail({ schoolId }: { schoolId: string }) {
       )}
 
       <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="break-words text-3xl font-semibold tracking-tight text-navy-900">
-            {school.name}
-          </h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-slate-600">
-            <StatusBadge status={school.admission_status} />
-            {location && <span>{location}</span>}
+        <div className="flex min-w-0 items-start gap-4">
+          <SchoolBadge
+            name={school.name}
+            shortName={school.directory?.short_name}
+            primaryColor={school.directory?.primary_color}
+            secondaryColor={school.directory?.secondary_color}
+            size="lg"
+          />
+          <div className="min-w-0">
+            <h1 className="break-words text-3xl font-semibold tracking-tight text-navy-900">
+              {school.name}
+            </h1>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-slate-600">
+              <StatusBadge status={school.admission_status} />
+              {location && <span>{location}</span>}
+            </div>
           </div>
         </div>
         <div className="flex shrink-0 gap-2">

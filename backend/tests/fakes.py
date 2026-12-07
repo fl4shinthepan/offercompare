@@ -6,6 +6,7 @@ It supports only the query-builder calls our services use:
     db.table(name).insert(dict).execute()
     db.table(name).update(dict).eq(col, val).execute()
     db.table(name).delete().eq(col, val).execute()
+    db.table(name).select(...).ilike(col, "%word%").limit(n).execute()
 
 Row Level Security is NOT simulated here (that's covered by the live
 integration tests against real Supabase).
@@ -32,6 +33,8 @@ class Query:
         self.payload: dict | None = None
         self.filters: list[tuple[str, Any]] = []
         self.order_by: tuple[str, bool] | None = None
+        self.patterns: list[tuple[str, str]] = []
+        self.max_rows: int | None = None
 
     def select(self, *_args, **_kwargs):
         self.op = "select"
@@ -53,12 +56,23 @@ class Query:
         self.filters.append((column, value))
         return self
 
+    def ilike(self, column: str, pattern: str):
+        self.patterns.append((column, pattern))
+        return self
+
+    def limit(self, count: int):
+        self.max_rows = count
+        return self
+
     def order(self, column: str, *, desc: bool = False):
         self.order_by = (column, desc)
         return self
 
     def _matches(self, row: dict) -> bool:
-        return all(str(row.get(c)) == str(v) for c, v in self.filters)
+        if not all(str(row.get(c)) == str(v) for c, v in self.filters):
+            return False
+        # Only the "%word%" (contains) form of ILIKE is supported.
+        return all(p.strip("%").lower() in str(row.get(c, "")).lower() for c, p in self.patterns)
 
     def execute(self) -> Result:
         if self.db.fail_with:
@@ -71,6 +85,7 @@ class Query:
                 "id": str(uuid.uuid4()),
                 "city": None, "state": None, "website_url": None,
                 "offer_received_date": None, "deposit_deadline": None, "notes": None,
+                "directory_school_id": None, "country": None,
                 **self.payload,
                 "created_at": now, "updated_at": now,
             }
@@ -89,6 +104,8 @@ class Query:
         if self.order_by:
             column, desc = self.order_by
             matched = sorted(matched, key=lambda r: r[column], reverse=desc)
+        if self.max_rows is not None:
+            matched = matched[: self.max_rows]
         return Result([dict(r) for r in matched], count=len(matched))
 
 

@@ -4,6 +4,7 @@
  * happens in the Python backend.
  */
 import { apiFetch } from "@/lib/api/client";
+import type { Country } from "@/lib/api/directory";
 
 export const ADMISSION_STATUSES = [
   "Planning to Apply",
@@ -27,6 +28,10 @@ export type School = {
   offer_received_date: string | null; // "YYYY-MM-DD"
   deposit_deadline: string | null; // "YYYY-MM-DD"
   notes: string | null;
+  directory_school_id: string | null;
+  country: Country | null;
+  /** Badge colors from the linked directory entry; null for manual entries. */
+  directory: { short_name: string; primary_color: string; secondary_color: string } | null;
   created_at: string;
   updated_at: string;
 };
@@ -41,6 +46,8 @@ export type SchoolInput = {
   offer_received_date: string | null;
   deposit_deadline: string | null;
   notes: string | null;
+  directory_school_id: string | null;
+  country: Country | null;
 };
 
 export type DashboardSummary = {

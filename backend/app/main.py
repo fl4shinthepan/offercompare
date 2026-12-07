@@ -18,7 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import health, me, schools
+from app.routers import directory, health, me, schools
 
 logger = logging.getLogger("offercompare")
 settings = get_settings()
@@ -73,3 +73,4 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 app.include_router(health.router)
 app.include_router(me.router)
 app.include_router(schools.router)
+app.include_router(directory.router)

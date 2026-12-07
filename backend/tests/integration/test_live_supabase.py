@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
+from postgrest.exceptions import APIError
 from supabase import Client, ClientOptions, create_client
 
 from app.config import get_settings
@@ -304,3 +305,61 @@ def test_school_crud_through_api_and_isolation(api, accounts):
     finally:
         assert api.delete(f"/api/schools/{school_id}", headers=a).status_code == 204
     assert api.get(f"/api/schools/{school_id}", headers=a).status_code == 404
+
+
+# ---------- law school directory (needs both directory migrations run) ----------
+
+def test_directory_is_readable_but_not_writable(api, accounts):
+    user_db, session = _login(accounts["a"])
+    headers = _auth(session)
+
+    results = api.get("/api/directory", headers=headers, params={"q": "law"})
+    assert results.status_code == 200, results.text
+    assert len(results.json()) > 0, "Directory is empty: run the seed migration."
+    by_country = api.get("/api/directory", headers=headers, params={"country": "CA"}).json()
+    assert by_country and all(s["country"] == "CA" for s in by_country)
+
+    # Signed-in users can't add or change directory rows (no grant / RLS).
+    with pytest.raises(APIError):
+        user_db.table("law_school_directory").insert({
+            "name": "[TEST] Fake Directory School", "short_name": "FDS", "city": "Austin",
+            "region": "TX", "country": "US", "primary_color": "#000000",
+            "secondary_color": "#FFFFFF", "search_text": "fake",
+        }).execute()
+    entry = results.json()[0]
+    with pytest.raises(APIError):
+        user_db.table("law_school_directory").update({"name": "Hacked"}).eq("id", entry["id"]).execute()
+    again = api.get(f"/api/directory/{entry['id']}", headers=headers).json()
+    assert again["name"] == entry["name"]
+
+
+def test_anonymous_cannot_read_directory():
+    rows = _anon_client().table("law_school_directory").select("id").limit(1)
+    with pytest.raises(APIError):
+        rows.execute()
+
+
+def test_school_linked_to_directory_returns_badge(api, accounts):
+    _, session = _login(accounts["a"])
+    headers = _auth(session)
+    entry = api.get("/api/directory", headers=headers, params={"q": "texas"}).json()[0]
+
+    created = api.post("/api/schools", headers=headers, json={
+        "name": f"{TEST_SCHOOL_PREFIX} Linked", "city": entry["city"], "state": entry["region"],
+        "country": entry["country"], "directory_school_id": entry["id"],
+    })
+    assert created.status_code == 201, created.text
+    school = created.json()
+    try:
+        assert school["directory_school_id"] == entry["id"]
+        assert school["directory"] == {
+            "short_name": entry["short_name"],
+            "primary_color": entry["primary_color"],
+            "secondary_color": entry["secondary_color"],
+        }
+        bogus = api.post("/api/schools", headers=headers, json={
+            "name": f"{TEST_SCHOOL_PREFIX} Bogus", "directory_school_id": "00000000-0000-4000-8000-000000000000",
+        })
+        assert bogus.status_code == 422
+    finally:
+        assert api.delete(f"/api/schools/{school['id']}", headers=headers).status_code == 204

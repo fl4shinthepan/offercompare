@@ -25,10 +25,14 @@ from app.models.schools import (
     UpcomingDeadline,
 )
 from app.services.db_errors import database_errors
+from app.services.directory_service import require_directory_school
 
 SCHOOL_COLUMNS = (
     "id, name, city, state, website_url, admission_status, offer_received_date, "
-    "deposit_deadline, notes, created_at, updated_at"
+    "deposit_deadline, notes, directory_school_id, country, created_at, updated_at, "
+    # Embedded lookup: PostgREST follows the foreign key and returns the
+    # linked directory entry's badge fields as a nested "directory" object.
+    "directory:law_school_directory(short_name, primary_color, secondary_color)"
 )
 
 
@@ -57,10 +61,13 @@ def get_school(db: Client, school_id: UUID) -> School:
 
 
 def create_school(db: Client, data: SchoolCreate) -> School:
+    if data.directory_school_id:
+        require_directory_school(db, data.directory_school_id)
     payload = data.model_dump(mode="json")
     with database_errors():
         rows = db.table("schools").insert(payload).execute().data
-    return School.model_validate(rows[0])
+    # Re-read so the response includes the embedded directory badge.
+    return get_school(db, rows[0]["id"])
 
 
 def update_school(db: Client, school_id: UUID, data: SchoolUpdate) -> School:
@@ -68,11 +75,13 @@ def update_school(db: Client, school_id: UUID, data: SchoolUpdate) -> School:
     payload = data.model_dump(mode="json", exclude_unset=True)
     if not payload:
         return get_school(db, school_id)
+    if data.directory_school_id:
+        require_directory_school(db, data.directory_school_id)
     with database_errors():
         rows = db.table("schools").update(payload).eq("id", str(school_id)).execute().data
     if not rows:
         raise _not_found()
-    return School.model_validate(rows[0])
+    return get_school(db, school_id)
 
 
 def delete_school(db: Client, school_id: UUID) -> None:

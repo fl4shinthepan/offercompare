@@ -18,6 +18,7 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 | 1 | Project setup, homepage, footer, FastAPI health check | ✅ Done |
 | 2 | Supabase schema, email/password auth, RLS | ✅ Done |
 | 3 | Law school management (CRUD) | ✅ Done |
+| 3.5 | Law school directory: search + autofill, school-color badges | ✅ Done |
 | 4 | Financial offer entry | ⏳ Next |
 | 5 | Python financial calculations | — |
 | 6 | Side-by-side comparison | — |
@@ -99,12 +100,15 @@ offercompare/
 │   │   ├── layout/            SiteHeader, SiteFooter ("Made for MIS 325.")
 │   │   ├── auth/              LoginForm, RegisterForm, SignOutButton, FormField
 │   │   ├── dashboard/         DashboardView, DashboardCard
-│   │   ├── schools/           SchoolForm, SchoolCard, SchoolDetail, EditSchool, StatusBadge
+│   │   ├── schools/           SchoolForm, SchoolCard, SchoolDetail, EditSchool, StatusBadge,
+│   │   │                      SchoolBadge (monogram), DirectoryCombobox (searchable picker)
 │   │   ├── status/            ApiStatus (health check)
 │   │   └── ui/                LoadingState, ErrorMessage, ConfirmDeleteDialog, Notice
 │   ├── lib/
 │   │   ├── api/client.ts      The single place that calls FastAPI (adds Bearer token)
 │   │   ├── api/schools.ts     Typed school/dashboard API functions
+│   │   ├── api/directory.ts   Typed directory search
+│   │   ├── badge.ts           Badge initials + WCAG contrast helpers
 │   │   ├── format.ts          Date and display formatting
 │   │   ├── supabase/          Browser client, server client, proxy session helper
 │   │   ├── auth.ts            getOptionalUser() / requireUser() for Server Components
@@ -116,16 +120,19 @@ offercompare/
 │   │   ├── main.py            FastAPI app, CORS, error handler
 │   │   ├── config.py          Settings from environment variables
 │   │   ├── security/auth.py   Verifies Supabase JWTs (JWKS, ES256)
-│   │   ├── models/schools.py  Pydantic schemas (validation)
+│   │   ├── models/            Pydantic schemas (validation): schools.py, directory.py
 │   │   ├── services/          supabase_service.py (per-request client), school_service.py (CRUD),
-│   │   │                      db_errors.py (safe database error messages)
-│   │   └── routers/           health.py, me.py, schools.py
+│   │   │                      directory_service.py (search), db_errors.py (safe error messages)
+│   │   └── routers/           health.py, me.py, schools.py, directory.py
+│   ├── scripts/               build_directory_seed.py (CSV → seed SQL)
 │   ├── tests/                 pytest unit tests + tests/integration (live Supabase)
 │   ├── requirements.txt       Runtime deps (installed by Vercel)
 │   ├── requirements-dev.txt   + uvicorn, pytest (local only)
 │   ├── .python-version        Python version for Vercel
 │   └── .env.example
 ├── supabase/migrations/       SQL migrations (run in the Supabase SQL Editor)
+├── supabase/data/             law_school_directory.csv (directory source data)
+├── docs/HANDOFF.md            Development handoff: status, decisions, gotchas
 ├── PROJECT_SPEC.md            Full project requirements
 └── README.md
 ```
@@ -231,6 +238,7 @@ To run OfferCompare against your own Supabase project:
 3. **Disable email confirmation:** Authentication → Sign In / Providers → **Email** → turn **off** “Confirm email” → Save. New users then get a session immediately after signing up.
 4. **Password rules (recommended):** on the same Email provider page, set minimum password length to **8** and require **lowercase, uppercase and digits**. This matches the register form and enforces it on the server too.
 5. **Create the tables:** SQL Editor → New query → paste all of `supabase/migrations/20261206000001_initial_schema.sql` → Run.
+6. **Load the law school directory:** run `supabase/migrations/20261207000001_law_school_directory.sql`, then `supabase/migrations/20261207000002_seed_law_school_directory.sql` (both in the SQL Editor, in that order). The seed can be re-run safely; it updates existing rows.
 
 **Security trade-off:** with email confirmation off, someone could register with an address they don't own. That is acceptable for this educational prototype; a production app should turn confirmation back on.
 
@@ -241,6 +249,17 @@ To run OfferCompare against your own Supabase project:
 | `schools` | One row per law school a user tracks: name, city, state, website, admission status, offer date, deposit deadline, notes | Status limited to the 7 allowed values; `website_url` must start with http(s) |
 | `offers` | The current financial offer for a school: scholarship type, renewal conditions, minimum GPA, duration, deposit amount, notes | One offer per school; FK `(school_id, user_id)` → `schools` |
 | `annual_costs` | Year 1–3 tuition, fees, living costs, scholarships, grants, personal contribution | `academic_year` 1–3, unique per offer; all money ≥ 0; FK `(offer_id, user_id)` → `offers` |
+| `law_school_directory` | Shared reference list of ABA-approved U.S. law schools and Canadian law faculties: name, badge abbreviation, city, state/province, website, official colors | **Read-only** for signed-in users (SELECT grant + policy only); no access for anonymous visitors. Colors must be `#RRGGBB`. Unique `(name, country)` |
+
+`schools.directory_school_id` optionally links a user's school to a directory entry (`ON DELETE SET NULL`); `schools.country` is `US` or `CA`. Schools entered manually leave both empty.
+
+**Directory data:** `supabase/data/law_school_directory.csv` is the reviewable source. `backend/scripts/build_directory_seed.py` checks it (required fields, valid colors and regions, no duplicates) and generates the seed migration:
+
+```bash
+cd backend && .venv/bin/python -m scripts.build_directory_seed
+```
+
+The badge is a **monogram in the school's official colors**, not the school's logo: logos are trademarks and shouldn't be redistributed in a public repo. Colors come from each university's brand guide or its Wikipedia infobox; `colors_verified = false` marks rows where no official source was found (those use the app's navy/teal).
 
 - Money uses `NUMERIC(12,2)` (exact decimals). Money columns allow `NULL`, which means "unknown". `0` means "confirmed $0".
 - Deleting a school deletes its offer and annual costs (`ON DELETE CASCADE`). Deleting a user deletes all their data.
@@ -274,6 +293,10 @@ Interactive docs (when the backend is running): http://localhost:8000/api/docs. 
 | PATCH | `/api/schools/{id}` | Change only the fields sent | Sending `null` clears an optional field; name and status can't be cleared |
 | DELETE | `/api/schools/{id}` | Delete a school | `204`; its offer and annual costs are deleted too |
 | GET | `/api/dashboard` | Summary counts and the next 5 deposit deadlines | |
+| GET | `/api/directory?q=&country=` | Search the law school directory (max 25, A–Z) | Every word in `q` must match name, abbreviation, university, city or state/province; accents ignored. `country` is `US` or `CA` |
+| GET | `/api/directory/{id}` | One directory entry | `404` if unknown |
+
+`POST`/`PATCH /api/schools` accept `directory_school_id` and `country`. An unknown directory ID returns `422`. School responses include `directory` (badge abbreviation and colors) when linked.
 
 Validation errors return `422` with one message per field:
 

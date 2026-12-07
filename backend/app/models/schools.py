@@ -16,6 +16,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.models.directory import Country, DirectoryBadge
+
 
 class AdmissionStatus(StrEnum):
     PLANNING_TO_APPLY = "Planning to Apply"
@@ -47,6 +49,9 @@ class _SchoolFields(BaseModel):
     offer_received_date: date | None = None
     deposit_deadline: date | None = None
     notes: str | None = Field(default=None, max_length=5000)
+    # Set when the school was picked from the directory; null for manual entries.
+    directory_school_id: UUID | None = None
+    country: Country | None = None
 
     _blank_strings = field_validator("city", "state", "website_url", "notes", mode="before")(
         _blank_to_none
@@ -111,6 +116,10 @@ class School(BaseModel):
     offer_received_date: date | None
     deposit_deadline: date | None
     notes: str | None
+    directory_school_id: UUID | None = None
+    country: Country | None = None
+    # Badge colors from the linked directory entry (null for manual entries).
+    directory: DirectoryBadge | None = None
     created_at: datetime
     updated_at: datetime
 
