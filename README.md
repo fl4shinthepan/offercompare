@@ -255,7 +255,7 @@ Some checks are easier by hand than in code (PROJECT_SPEC §13). Use fictional d
 - [x] Signed-out visitors are sent to `/login` from `/dashboard`, `/settings`, `/schools/new`, `/compare`, `/scenarios`
 - [x] Signed-in visitors see "Go to your dashboard" on the homepage, and `/login` and `/register` send them to the dashboard
 - [ ] An expired session sends the user to `/login?expired=1` with a "Your session expired" notice (the redirect is in `lib/api/client.ts`, and the backend rejects expired tokens in `test_expired_token_is_rejected`; not re-run by hand in Phase 8)
-- [ ] Log out, log back in, and confirm schools and offers are still there (needs your own password; do it before the final demo)
+- [x] Log out, log back in, and confirm schools and offers are still there (checked by the project owner on the live site, 2026-12-07)
 
 **Footer**: confirm it reads exactly `Made for MIS 325.`
 

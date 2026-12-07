@@ -344,7 +344,7 @@ The live tests reuse two fictional accounts whose generated passwords live in th
   - Signed in as the user and ran the §14 demo through the live forms: A $150,000 / B $165,000, A highlighted; scenarios A $150,000, B $210,000, C $180,000.
   - The footer was on all 12 routes (login/register checked signed out). All 5 protected routes redirect when signed out.
   - The test schools were deleted afterwards.
-- **Still for the user:** log out and back in on the live site to confirm persistence (README manual checklist).
+- **Persistence:** the user logged out and back in on the live site; their data was still there (2026-12-07).
 
 ---
 
