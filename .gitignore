@@ -36,3 +36,6 @@ supabase/.branches/
 .idea/
 .vscode/
 *.swp
+
+# Local test account credentials (never commit)
+*.local.json

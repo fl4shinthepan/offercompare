@@ -16,8 +16,8 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Project setup, homepage, footer, FastAPI health check | ✅ Done |
-| 2 | Supabase schema, email/password auth, RLS | ⏳ Next |
-| 3 | Law school management (CRUD) | — |
+| 2 | Supabase schema, email/password auth, RLS | ✅ Done |
+| 3 | Law school management (CRUD) | ⏳ Next |
 | 4 | Financial offer entry | — |
 | 5 | Python financial calculations | — |
 | 6 | Side-by-side comparison | — |
@@ -92,25 +92,34 @@ Vercel also offers **Services** (one project, `vercel.json` routes `/api/*` to P
 ```
 offercompare/
 ├── frontend/                  Next.js app (Vercel project #1)
-│   ├── app/                   Routes: layout.tsx, page.tsx, not-found.tsx, error.tsx, ...
+│   ├── app/                   Routes: /, /login, /register, /dashboard, /settings, 404, errors
+│   ├── proxy.ts               Runs before each request: refreshes session, guards private pages
 │   ├── components/
 │   │   ├── layout/            SiteHeader, SiteFooter ("Made for MIS 325.")
+│   │   ├── auth/              LoginForm, RegisterForm, SignOutButton, FormField
+│   │   ├── dashboard/         AccountConnection (calls protected /api/me)
 │   │   ├── status/            ApiStatus (health check)
 │   │   └── ui/                LoadingState, ErrorMessage
-│   ├── lib/api/client.ts      The single place that calls FastAPI
+│   ├── lib/
+│   │   ├── api/client.ts      The single place that calls FastAPI (adds Bearer token)
+│   │   ├── supabase/          Browser client, server client, proxy session helper
+│   │   ├── auth.ts            getOptionalUser() / requireUser() for Server Components
+│   │   └── validation.ts      Email, password and safe-redirect checks
 │   ├── tests/                 Vitest tests
 │   └── .env.example
 ├── backend/                   FastAPI app (Vercel project #2)
 │   ├── app/
 │   │   ├── main.py            FastAPI app, CORS, error handler
 │   │   ├── config.py          Settings from environment variables
-│   │   └── routers/health.py  GET /api/health and /health
-│   ├── tests/                 pytest tests
+│   │   ├── security/auth.py   Verifies Supabase JWTs (JWKS, ES256)
+│   │   ├── services/supabase_service.py  Per-request Supabase client acting as the user
+│   │   └── routers/           health.py, me.py (GET /api/me)
+│   ├── tests/                 pytest unit tests + tests/integration (live Supabase)
 │   ├── requirements.txt       Runtime deps (installed by Vercel)
 │   ├── requirements-dev.txt   + uvicorn, pytest (local only)
 │   ├── .python-version        Python version for Vercel
 │   └── .env.example
-├── supabase/migrations/       SQL migrations (Phase 2)
+├── supabase/migrations/       SQL migrations (run in the Supabase SQL Editor)
 ├── PROJECT_SPEC.md            Full project requirements
 └── README.md
 ```
@@ -131,11 +140,11 @@ Real values go in `frontend/.env.local` and `backend/.env` (both git-ignored). C
 | Variable | Where | Public? | Purpose |
 |---|---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | frontend | Public | URL of the FastAPI backend |
-| `NEXT_PUBLIC_SUPABASE_URL` | frontend | Public | Supabase project URL (Phase 2) |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | frontend | Public | `sb_publishable_...` key (Phase 2) |
+| `NEXT_PUBLIC_SUPABASE_URL` | frontend | Public | Supabase project URL |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | frontend | Public | `sb_publishable_...` key |
 | `ALLOWED_ORIGINS` | backend | Not secret | Comma-separated frontend URLs allowed by CORS |
-| `SUPABASE_URL` | backend | Not secret | Supabase project URL (Phase 2) |
-| `SUPABASE_PUBLISHABLE_KEY` | backend | Not secret | Used with the user's token so RLS applies (Phase 2) |
+| `SUPABASE_URL` | backend | Not secret | Supabase project URL; FastAPI also derives the JWKS URL and token issuer from it |
+| `SUPABASE_PUBLISHABLE_KEY` | backend | Not secret | Used with the user's token so RLS applies |
 | `APP_ENV` | backend | Not secret | `development` or `production` |
 
 Anything starting with `NEXT_PUBLIC_` is bundled into browser JavaScript — never put a secret there. The Supabase **secret** key (`sb_secret_...`) bypasses RLS and is **not used** by this app for user data.
@@ -170,11 +179,19 @@ Open http://localhost:3000. The **System status** card on the homepage should sa
 
 ## Testing
 
-Backend (pytest):
+Backend unit tests (pytest; no network needed):
 
 ```bash
 cd backend && source .venv/bin/activate && pytest
 ```
+
+Backend **live** integration tests. These run against the Supabase project in `backend/.env`. They create two fictional test users the first time and save their generated passwords to the git-ignored `backend/.test-accounts.local.json`:
+
+```bash
+cd backend && source .venv/bin/activate && RUN_LIVE_TESTS=1 pytest tests/integration -v
+```
+
+The live tests cover: sign-up returning a session with no email confirmation, password login, wrong passwords being rejected, FastAPI verifying real tokens, `/api/me`, users unable to read, update, delete or forge each other's rows, composite foreign keys, money/year constraints, cascade deletes, and sign-out revoking the refresh token.
 
 Frontend (Vitest):
 
@@ -193,18 +210,48 @@ cd frontend && npx tsc --noEmit && npm run lint
 Visit each page and confirm the footer reads exactly `Made for MIS 325.`:
 
 - [ ] `/` homepage
-- [ ] `/login`, `/register` (Phase 2)
-- [ ] `/dashboard`, school pages, compare, scenarios, settings (later phases)
+- [ ] `/login`, `/register`
+- [ ] `/dashboard`, `/settings`
+- [ ] School pages, compare, scenarios (later phases)
 - [ ] Any unknown URL (custom 404)
 
-## Supabase setup (Phase 2 preview)
+## Supabase setup
+
+To run OfferCompare against your own Supabase project:
 
 1. Create a project at https://supabase.com/dashboard.
-2. **Project Settings → API Keys**: copy the Project URL and the **publishable** key (`sb_publishable_...`).
+2. **Project Settings → API Keys**: copy the **Project URL** (just `https://<ref>.supabase.co`, not the `/rest/v1` endpoint) and the **publishable** key (`sb_publishable_...`). Put them in `frontend/.env.local` and `backend/.env`.
 3. **Disable email confirmation:** Authentication → Sign In / Providers → **Email** → turn **off** “Confirm email” → Save. New users then get a session immediately after signing up.
-4. Run the SQL files in `supabase/migrations/` in the **SQL Editor** (added in Phase 2).
+4. **Password rules (recommended):** on the same Email provider page, set minimum password length to **8** and require **lowercase, uppercase and digits**. This matches the register form and enforces it on the server too.
+5. **Create the tables:** SQL Editor → New query → paste all of `supabase/migrations/20261206000001_initial_schema.sql` → Run.
 
 **Security trade-off:** with email confirmation off, someone could register with an address they don't own. That is acceptable for this educational prototype; a production app should turn confirmation back on.
+
+## Database schema
+
+| Table | Purpose | Key rules |
+|---|---|---|
+| `schools` | One row per law school a user tracks: name, city, state, website, admission status, offer date, deposit deadline, notes | Status limited to the 7 allowed values; `website_url` must start with http(s) |
+| `offers` | The current financial offer for a school: scholarship type, renewal conditions, minimum GPA, duration, deposit amount, notes | One offer per school; FK `(school_id, user_id)` → `schools` |
+| `annual_costs` | Year 1–3 tuition, fees, living costs, scholarships, grants, personal contribution | `academic_year` 1–3, unique per offer; all money ≥ 0; FK `(offer_id, user_id)` → `offers` |
+
+- Money uses `NUMERIC(12,2)` (exact decimals). Money columns allow `NULL`, which means "unknown". `0` means "confirmed $0".
+- Deleting a school deletes its offer and annual costs (`ON DELETE CASCADE`). Deleting a user deletes all their data.
+- **Row Level Security** is on for all three tables. Every policy is `auth.uid() = user_id`, for signed-in users only. Anonymous visitors have no table privileges at all.
+- Child tables use **composite foreign keys** that include `user_id`. You cannot attach an offer to another user's school, even if you know its ID.
+- Admission status, offer date and deposit deadline live on `schools`, because the Add School form collects them. Scholarship details live on `offers`.
+
+## How authentication works
+
+1. **Register/Login:** the browser form calls Supabase Auth directly (`signUp` / `signInWithPassword`). `@supabase/ssr` stores the session in cookies.
+2. **Proxy (`frontend/proxy.ts`):** runs before every page. It refreshes expiring tokens and redirects signed-out visitors from `/dashboard`, `/schools`, `/compare`, `/scenarios` and `/settings` to `/login`. Signed-in users are redirected away from `/login` and `/register`.
+3. **Server Components** call `requireUser()`, which uses `getClaims()` to verify the token signature. Protected pages are checked twice: once in the proxy, once on the page.
+4. **Calling Python:** `lib/api/client.ts` sends `Authorization: Bearer <access token>`.
+5. **FastAPI** downloads Supabase's public keys from `/auth/v1/.well-known/jwks.json` (cached for 10 minutes). It checks the signature (ES256/RS256 only), expiry, audience (`authenticated`), issuer and role. Failures return `401`.
+6. **Database access:** FastAPI creates a new Supabase client per request, using the publishable key plus the user's token, so Row Level Security applies. The secret/service-role key is never used.
+7. **Sign out:** Supabase revokes the refresh token and the browser cookies are cleared.
+
+**Known auth limitation:** after sign-out, an access token that was already issued stays technically valid until it expires (Supabase's default is 1 hour). FastAPI checks tokens locally for speed, so it does not ask Supabase whether the session was revoked. The browser no longer has the token, so a normal user cannot use it. A copied token would keep working until it expires.
 
 ## Known limitations
 

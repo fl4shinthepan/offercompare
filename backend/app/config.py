@@ -21,6 +21,16 @@ def _split_csv(value: str) -> list[str]:
     return [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
 
 
+def _clean_supabase_url(value: str | None) -> str | None:
+    """Accept the project URL even if someone pasted the /rest/v1 endpoint."""
+    if not value:
+        return None
+    url = value.strip().rstrip("/")
+    if url.endswith("/rest/v1"):
+        url = url[: -len("/rest/v1")]
+    return url
+
+
 @dataclass(frozen=True)
 class Settings:
     app_name: str
@@ -28,18 +38,33 @@ class Settings:
     environment: str
     # Browser origins allowed to call this API (CORS). Never "*" in production.
     allowed_origins: list[str]
-    # Supabase values are added in Phase 2; they are optional for now.
+    # Public Supabase values. The publishable key is safe to expose:
+    # Row Level Security still restricts what it can do.
     supabase_url: str | None
     supabase_publishable_key: str | None
+
+    @property
+    def supabase_configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_publishable_key)
+
+    @property
+    def supabase_issuer(self) -> str:
+        """The `iss` claim Supabase puts in every access token."""
+        return f"{self.supabase_url}/auth/v1"
+
+    @property
+    def supabase_jwks_url(self) -> str:
+        """Where Supabase publishes its public token-signing keys."""
+        return f"{self.supabase_url}/auth/v1/.well-known/jwks.json"
 
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings(
         app_name="OfferCompare API",
-        app_version="0.1.0",
+        app_version="0.2.0",
         environment=os.getenv("APP_ENV", "development"),
         allowed_origins=_split_csv(os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")),
-        supabase_url=os.getenv("SUPABASE_URL") or None,
+        supabase_url=_clean_supabase_url(os.getenv("SUPABASE_URL")),
         supabase_publishable_key=os.getenv("SUPABASE_PUBLISHABLE_KEY") or None,
     )

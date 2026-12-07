@@ -1,15 +1,17 @@
 /**
  * Centralized client for talking to the Python FastAPI backend.
  *
- * Every request to FastAPI goes through `apiFetch`, so things like the
- * base URL, JSON parsing, error handling and (in Phase 2) the
- * `Authorization: Bearer <access token>` header live in one place.
+ * Every request to FastAPI goes through `apiFetch`, so the base URL, JSON
+ * parsing, error handling and the `Authorization: Bearer <token>` header
+ * live in one place.
  *
  * NEXT_PUBLIC_API_BASE_URL:
  *   - Local development: http://localhost:8000
  *   - Production: the URL of the deployed FastAPI Vercel project
  *   - Empty string: same origin (used if both apps share one domain)
  */
+import { createClient } from "@/lib/supabase/client";
+
 const API_BASE_URL = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
 
 export class ApiError extends Error {
@@ -22,7 +24,31 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+type ApiFetchOptions = RequestInit & {
+  /** Attach the signed-in user's access token (default: true). */
+  auth?: boolean;
+};
+
+/**
+ * Get the current access token from the browser session. The Supabase
+ * browser client refreshes it automatically before it expires.
+ */
+async function getAccessToken(): Promise<string | null> {
+  const supabase = createClient();
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
+  const { auth = true, headers, ...init } = options;
+
+  const authHeaders: Record<string, string> = {};
+  if (auth) {
+    const token = await getAccessToken();
+    if (!token) throw new ApiError("You are not signed in.", 401);
+    authHeaders.Authorization = `Bearer ${token}`;
+  }
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -30,7 +56,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       headers: {
         Accept: "application/json",
         ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...init.headers,
+        ...authHeaders,
+        ...headers,
       },
     });
   } catch {
@@ -52,6 +79,8 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   return (await response.json()) as T;
 }
 
+// ---------- Endpoints ----------
+
 export type HealthResponse = {
   status: string;
   service: string;
@@ -59,5 +88,15 @@ export type HealthResponse = {
 };
 
 export function getHealth(): Promise<HealthResponse> {
-  return apiFetch<HealthResponse>("/api/health", { cache: "no-store" });
+  return apiFetch<HealthResponse>("/api/health", { auth: false, cache: "no-store" });
+}
+
+export type MeResponse = {
+  id: string;
+  email: string | null;
+  school_count: number;
+};
+
+export function getMe(): Promise<MeResponse> {
+  return apiFetch<MeResponse>("/api/me", { cache: "no-store" });
 }
