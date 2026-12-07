@@ -33,3 +33,12 @@ def test_unknown_route_returns_404_json():
     response = client.get("/api/does-not-exist")
     assert response.status_code == 404
     assert "detail" in response.json()
+
+
+def test_wildcard_origin_is_never_accepted():
+    from app.config import _allowed_origins
+    assert _allowed_origins("*") == []
+    assert _allowed_origins("https://offercompare.example/, *, http://localhost:3000") == [
+        "https://offercompare.example",
+        "http://localhost:3000",
+    ]

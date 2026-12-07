@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import Link from "next/link";
+import { getOptionalUser } from "@/lib/auth";
 import ApiStatus from "@/components/status/ApiStatus";
 
 const features = [
@@ -45,18 +47,10 @@ export default function HomePage() {
               so you can see what three years will really cost.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link
-                href="/register"
-                className="rounded-lg bg-teal-500 px-5 py-3 font-medium text-navy-950 hover:bg-teal-100"
-              >
-                Create a free account
-              </Link>
-              <Link
-                href="/login"
-                className="rounded-lg border border-navy-700 px-5 py-3 font-medium text-white hover:bg-navy-800"
-              >
-                Log in
-              </Link>
+              {/* Who is signed in is only known per request, so the buttons stream in. */}
+              <Suspense fallback={<span className="h-12" aria-hidden="true" />}>
+                <HeroActions />
+              </Suspense>
             </div>
           </div>
 
@@ -139,5 +133,32 @@ export default function HomePage() {
         </div>
       </section>
     </div>
+  );
+}
+
+const PRIMARY =
+  "rounded-lg bg-teal-500 px-5 py-3 font-medium text-navy-950 hover:bg-teal-100";
+const SECONDARY =
+  "rounded-lg border border-navy-700 px-5 py-3 font-medium text-white hover:bg-navy-800";
+
+/** Signed in: go to the dashboard. Signed out: create an account or log in. */
+async function HeroActions() {
+  const user = await getOptionalUser();
+  if (user) {
+    return (
+      <Link href="/dashboard" className={PRIMARY}>
+        Go to your dashboard
+      </Link>
+    );
+  }
+  return (
+    <>
+      <Link href="/register" className={PRIMARY}>
+        Create a free account
+      </Link>
+      <Link href="/login" className={SECONDARY}>
+        Log in
+      </Link>
+    </>
   );
 }

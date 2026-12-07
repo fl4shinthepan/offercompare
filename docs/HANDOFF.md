@@ -4,7 +4,7 @@ A running record of what has been built, why, and how to pick the work back up.
 **Read this first**, then `README.md` (setup, architecture, API) and `PROJECT_SPEC.md` (requirements).
 Update this file at the end of every phase, in the same commit as the phase.
 
-_Last updated: 2026-12-07 (Phase 7 done; Phase 8 next)_
+_Last updated: 2026-12-07 (Phase 8 done; Phase 9 next)_
 
 ---
 
@@ -21,8 +21,8 @@ _Last updated: 2026-12-07 (Phase 7 done; Phase 8 next)_
 | 5 | Python financial calculations (`Decimal`) | ✅ Done | see git log |
 | 6 | Side-by-side comparison (2–4 schools) | ✅ Done | see git log |
 | 7 | Scholarship scenarios (A–D) | ✅ Done | see git log |
-| 8 | Testing and refinement | ⏳ Next | — |
-| 9 | Vercel deployment (two projects) | — | — |
+| 8 | Testing and refinement | ✅ Done | see git log |
+| 9 | Vercel deployment (two projects) | ⏳ Next | — |
 
 - **Repo:** https://github.com/fl4shinthepan/offercompare (public, branch `main`)
 - **Local path:** `~/Desktop/MIS 325 Coursework/offercompare`
@@ -43,7 +43,7 @@ Test commands:
 
 | What | Command | Last result |
 |---|---|---|
-| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 174 passed |
+| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 177 passed |
 | Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 23 passed |
 | Frontend tests | `cd frontend && npm test` | 32 passed |
 | Types / lint / build | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | clean |
@@ -305,9 +305,31 @@ The live tests reuse two fictional accounts whose generated passwords live in th
 
 ---
 
-## 7. Next up: Phase 8 checklist (from PROJECT_SPEC §13–14)
-- [ ] Review pytest coverage against §13: every calculation, all scenarios, zero/full-tuition scholarships, missing/invalid values, decimal precision, unauthorized access, ownership, invalid IDs.
-- [ ] Manual checklist (README): registration without confirmation, login/logout, protected pages, persistence after log out/in, forms and errors, offer editing → recalculation, comparison, scenarios, footer on every page.
-- [ ] Run the §14 demo end to end with fictional data.
-- [ ] Refinements: accessibility pass, error states, expired sessions, the minor duplicate "D —" heading inside the custom scenario card.
-- [ ] Security review: no secrets in the repo, CORS restricted, no RLS bypass.
+### Phase 8 — Testing and refinement
+- **Test audit against PROJECT_SPEC §13:** every listed backend area already had tests. Added:
+  - `test_editing_the_offer_recalculates_everywhere`: an edit flows through to the summary, the comparison ranking and the scenarios.
+  - `test_endpoint_respects_cost_scope_and_currency`: scenarios on a CAD, tuition-only school.
+  - `test_wildcard_origin_is_never_accepted`.
+- **Security review**
+  - No secrets in any tracked file or in git history; only the two `.env.example` files are tracked.
+  - No service-role or secret key used anywhere. RLS is enabled on all five tables.
+  - `config._allowed_origins()` now always drops `"*"` from `ALLOWED_ORIGINS`, so a misconfigured deployment can't open CORS to every site.
+  - `next.config.ts` sends `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin` and a `Permissions-Policy` on every page. There is no CSP yet; it's listed under future improvements.
+  - Checked by hand: `?next=` is protected from open redirects by `safeNextPath`, which has tests.
+- **Refinements**
+  - The custom (D) scenario result no longer repeats its heading: `ScenarioCard` takes `nested`. The result area is `aria-live`.
+  - The homepage hero shows "Go to your dashboard" to signed-in users (`HeroActions`, streamed in `<Suspense>`).
+  - A "Skip to content" link (visible on focus) jumps to `<main id="main">`.
+- **§14 demo run in the browser** through the real forms: A $150,000, B $165,000, A highlighted, scenario B $210,000 (+$60,000), and an edit to A's scholarship recalculated to $210,000, flipping the highlight to B. The footer was present on all 12 routes; signed-out visitors were redirected from every protected route. The phone layout was fine. The test schools were deleted.
+- **Left for the user:** log out and back in to confirm persistence, and an expired-session check by hand (see the README manual checklist).
+
+---
+
+## 7. Next up: Phase 9 checklist (GitHub + Vercel deployment)
+- [ ] Two Vercel projects from the one repo: `frontend` (Next.js) and `backend` (FastAPI, Python runtime). Confirm the FastAPI entry point and `vercel.json` / build settings needed.
+- [ ] Environment variables in Vercel (never committed):
+  - frontend: `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`;
+  - backend: `APP_ENV=production`, `ALLOWED_ORIGINS=<frontend URL>`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`.
+- [ ] Supabase Auth → URL configuration: add the production site URL. Email confirmation stays OFF.
+- [ ] Smoke test production: register, add the §14 demo schools, compare, scenarios, footer, log out/in. Then delete the demo data.
+- [ ] Update the README "Live app" link and status table. Confirm the repo is public with no secrets.

@@ -24,8 +24,8 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 | 5 | Python financial calculations (`Decimal`) | ✅ Done |
 | 6 | Side-by-side comparison | ✅ Done |
 | 7 | Scholarship scenarios | ✅ Done |
-| 8 | Testing and refinement | ⏳ Next |
-| 9 | GitHub + Vercel deployment | — |
+| 8 | Testing and refinement | ✅ Done |
+| 9 | GitHub + Vercel deployment | ⏳ Next |
 
 ## The problem
 
@@ -223,16 +223,42 @@ Type check and lint:
 cd frontend && npx tsc --noEmit && npm run lint
 ```
 
-### Manual footer checklist
+### Manual test checklist
 
-Visit each page and confirm the footer reads exactly `Made for MIS 325.`:
+Some checks are easier by hand than in code (PROJECT_SPEC §13). Use fictional data only. Last full run: 2026-12-07, local dev servers, desktop and 375 px phone width.
 
-- [ ] `/` homepage
-- [ ] `/login`, `/register`
-- [ ] `/dashboard`, `/settings`
-- [ ] `/schools/new`, `/schools/<id>`, `/schools/<id>/edit`, `/schools/<id>/offer`
-- [ ] `/compare`, `/scenarios`
-- [ ] Any unknown URL (custom 404)
+**Demo scenario (PROJECT_SPEC §14)**, entered through the forms:
+
+- [x] School A: tuition $60,000, other $20,000, scholarship $30,000 per year → $80,000 expenses and $50,000 net per year; $240,000 and $150,000 over three years
+- [x] School B: tuition $50,000, other $25,000, scholarship $20,000 per year → $165,000 three-year net
+- [x] Compare A and B: A ($150,000) is highlighted as lowest, $15,000 less than B
+- [x] Scenario B for School A (scholarship lost after Year 1): $210,000, +$60,000 (+40.0%)
+- [x] Scenario C (cut 50%) $180,000; scenario D with $40,000 / $35,000 gives $135,000 (−$15,000)
+- [x] Edit School A's scholarship to $10,000 per year → net cost becomes $210,000, and B becomes the lowest in the comparison
+- [x] Scenarios never change the saved offer
+
+**Accounts and sessions**
+
+- [x] Registration gives an immediate session, with no confirmation email (live test `test_signup_gives_immediate_session`)
+- [x] Signed-out visitors are sent to `/login` from `/dashboard`, `/settings`, `/schools/new`, `/compare`, `/scenarios`
+- [x] Signed-in visitors see "Go to your dashboard" on the homepage, and `/login` and `/register` send them to the dashboard
+- [ ] An expired session sends the user to `/login?expired=1` with a "Your session expired" notice (the redirect is in `lib/api/client.ts`, and the backend rejects expired tokens in `test_expired_token_is_rejected`; not re-run by hand in Phase 8)
+- [ ] Log out, log back in, and confirm schools and offers are still there (needs your own password; do it before the final demo)
+
+**Footer**: confirm it reads exactly `Made for MIS 325.`
+
+- [x] `/` homepage
+- [x] `/login`, `/register`
+- [x] `/dashboard`, `/settings`
+- [x] `/schools/new`, `/schools/<id>`, `/schools/<id>/edit`, `/schools/<id>/offer`
+- [x] `/compare`, `/scenarios`
+- [x] Any unknown URL (custom 404)
+
+**Forms and errors**
+
+- [x] Negative or malformed amounts show a message next to the field
+- [x] Blank amounts are shown as "—" and flagged as incomplete, never treated as $0
+- [x] Pages work at 375 px without sideways scrolling
 
 ## Supabase setup
 
@@ -361,5 +387,6 @@ The figures are estimates only. There is no loan interest, repayment or future-i
 ## Future improvements
 
 - Saved named scholarship scenarios
+- A Content-Security-Policy header (the app already sends `nosniff`, `X-Frame-Options: DENY`, a referrer policy and a permissions policy)
 - Charts on the comparison page
 - Password reset flow

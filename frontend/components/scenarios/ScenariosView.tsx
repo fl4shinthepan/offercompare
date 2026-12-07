@@ -236,13 +236,31 @@ export default function ScenariosView() {
   );
 }
 
-function ScenarioCard({ result }: { result: ScenarioResult }) {
+/** One scenario's result. `nested` = shown inside the D section, which already has its heading and box. */
+function ScenarioCard({
+  result,
+  nested = false,
+}: {
+  result: ScenarioResult;
+  nested?: boolean;
+}) {
   const diff = result.net_cost_difference;
   const worse = !diff.value.startsWith("-") && diff.value !== "0.00";
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <h2 className="font-semibold text-navy-900">{result.label}</h2>
-      <p className="mt-2 text-2xl font-semibold text-navy-900">
+    <section
+      aria-label={nested ? result.label : undefined}
+      className={
+        nested
+          ? "border-t border-slate-100 pt-4"
+          : "rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      }
+    >
+      {!nested && (
+        <h2 className="font-semibold text-navy-900">{result.label}</h2>
+      )}
+      <p
+        className={`${nested ? "" : "mt-2 "}text-2xl font-semibold text-navy-900`}
+      >
         <Money amount={result.revised.net_cost} />
       </p>
       <p className="text-sm text-slate-600">
@@ -414,11 +432,9 @@ function CustomScenario({ schoolId }: { schoolId: string }) {
       {error && Object.keys(fieldErrors).length === 0 && (
         <p className="mt-2 text-sm text-red-700">{error}</p>
       )}
-      {result && (
-        <div className="mt-4">
-          <ScenarioCard result={result} />
-        </div>
-      )}
+      <div className="mt-4" aria-live="polite">
+        {result && <ScenarioCard result={result} nested />}
+      </div>
     </section>
   );
 }

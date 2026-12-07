@@ -21,6 +21,12 @@ def _split_csv(value: str) -> list[str]:
     return [item.strip().rstrip("/") for item in value.split(",") if item.strip()]
 
 
+def _allowed_origins(value: str) -> list[str]:
+    """CORS origins from a comma-separated list. A wildcard "*" is always
+    dropped, so a misconfigured environment can't open the API to every site."""
+    return [origin for origin in _split_csv(value) if origin != "*"]
+
+
 def _clean_supabase_url(value: str | None) -> str | None:
     """Accept the project URL even if someone pasted the /rest/v1 endpoint."""
     if not value:
@@ -36,7 +42,7 @@ class Settings:
     app_name: str
     app_version: str
     environment: str
-    # Browser origins allowed to call this API (CORS). Never "*" in production.
+    # Browser origins allowed to call this API (CORS). "*" is never accepted.
     allowed_origins: list[str]
     # Public Supabase values. The publishable key is safe to expose:
     # Row Level Security still restricts what it can do.
@@ -64,7 +70,7 @@ def get_settings() -> Settings:
         app_name="OfferCompare API",
         app_version="0.2.0",
         environment=os.getenv("APP_ENV", "development"),
-        allowed_origins=_split_csv(os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")),
+        allowed_origins=_allowed_origins(os.getenv("ALLOWED_ORIGINS", "http://localhost:3000")),
         supabase_url=_clean_supabase_url(os.getenv("SUPABASE_URL")),
         supabase_publishable_key=os.getenv("SUPABASE_PUBLISHABLE_KEY") or None,
     )

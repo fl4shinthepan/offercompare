@@ -154,3 +154,29 @@ def test_endpoint_incomplete_inputs_give_no_percent(client):
     body = calc(client, school_id=school_id, scenario="lost_after_year_1").json()
     assert body["net_cost_difference"]["complete"] is False
     assert body["net_cost_percent_change"] is None
+
+
+def test_editing_the_offer_recalculates_everywhere(client):
+    """PROJECT_SPEC §14: edit an offer → every figure is recalculated from the saved values."""
+    a = add_school(client)
+    save(client, a, school_a())
+    b = add_school(client, "Sample Law School B")
+    save(client, b, school_a(scholarship_amount="20000"))
+    assert client.get(f"/api/schools/{a}/summary").json()["three_year"]["net_cost"]["value"] == "150000.00"
+
+    save(client, a, school_a(scholarship_amount="10000"))  # the scholarship offer is cut
+    assert client.get(f"/api/schools/{a}/summary").json()["three_year"]["net_cost"]["value"] == "210000.00"
+    comparison = client.post("/api/comparisons", json={"school_ids": [a, b]}).json()
+    assert comparison["lowest_net_cost_school_ids"] == [b]  # B ($180k) is now cheaper
+    body = calc(client, school_id=a, scenario="lost_after_year_1").json()
+    assert body["original"]["net_cost"]["value"] == "210000.00"
+    assert body["revised"]["net_cost"]["value"] == "230000.00"
+
+
+def test_endpoint_respects_cost_scope_and_currency(client):
+    school_id = add_school(client, "Sample Faculty of Law", country="CA")
+    save(client, school_id, school_a(), scope="tuition_only")  # other 20,000 not counted
+    body = calc(client, school_id=school_id, scenario="lost_after_year_1").json()
+    assert body["currency"] == "CAD" and body["cost_scope"] == "tuition_only"
+    assert body["original"]["net_cost"]["value"] == "90000.00"  # 3 × (60,000 − 30,000)
+    assert body["revised"]["net_cost"]["value"] == "150000.00"
