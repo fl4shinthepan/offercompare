@@ -363,3 +363,61 @@ def test_school_linked_to_directory_returns_badge(api, accounts):
         assert bogus.status_code == 422
     finally:
         assert api.delete(f"/api/schools/{school['id']}", headers=headers).status_code == 204
+
+
+# ---------------------------------------------------------------- offers and costs API (Phase 4)
+
+def test_offer_and_costs_through_api_and_isolation(api, accounts):
+    _, session_a = _login(accounts["a"])
+    _, session_b = _login(accounts["b"])
+    a, b = _auth(session_a), _auth(session_b)
+
+    created = api.post("/api/schools", headers=a, json={"name": f"{TEST_SCHOOL_PREFIX} Offer"})
+    assert created.status_code == 201, created.text
+    school_id = created.json()["id"]
+    try:
+        assert api.get(f"/api/schools/{school_id}/offer", headers=a).json() is None
+        offer = api.put(f"/api/schools/{school_id}/offer", headers=a, json={
+            "scholarship_type": "Conditional", "minimum_renewal_gpa": "3.1",
+            "scholarship_duration_years": 3, "deposit_amount": "1,500.50",
+        })
+        assert offer.status_code == 200, offer.text
+        assert offer.json()["deposit_amount"] == "1500.50"
+        assert offer.json()["minimum_renewal_gpa"] == "3.10"
+
+        years = [
+            {"academic_year": 1, "tuition": "60000", "other_expenses": "20000.10",
+             "scholarship_amount": "30000", "additional_grants": "0"},
+            {"academic_year": 2, "tuition": "60000", "scholarship_amount": "30000"},
+            {"academic_year": 3, "tuition": "60000", "scholarship_amount": ""},
+        ]
+        saved = api.put(f"/api/schools/{school_id}/costs", headers=a, json={"years": years})
+        assert saved.status_code == 200, saved.text
+        # Re-save to prove the upsert updates instead of duplicating.
+        years[0]["tuition"] = "61000.99"
+        assert api.put(f"/api/schools/{school_id}/costs", headers=a, json={"years": years}).status_code == 200
+
+        costs = api.get(f"/api/schools/{school_id}/costs", headers=a).json()
+        y1, _, y3 = costs["years"]
+        assert costs["saved"] is True
+        assert y1["tuition"] == "61000.99" and y1["other_expenses"] == "20000.10"
+        assert y1["additional_grants"] == "0.00"            # confirmed $0 stays 0
+        assert y1["housing"] is None and y3["scholarship_amount"] is None  # unknown stays null
+
+        # Dashboard counts the conditional offer.
+        summary = api.get("/api/dashboard", headers=a).json()
+        assert summary["conditional_scholarships"] >= 1
+
+        # User B can't read or overwrite A's offer or costs.
+        assert api.get(f"/api/schools/{school_id}/offer", headers=b).status_code == 404
+        assert api.put(f"/api/schools/{school_id}/offer", headers=b, json={}).status_code == 404
+        assert api.get(f"/api/schools/{school_id}/costs", headers=b).status_code == 404
+        assert api.put(f"/api/schools/{school_id}/costs", headers=b, json={"years": years}).status_code == 404
+        assert api.get(f"/api/schools/{school_id}/offer", headers=a).json()["scholarship_type"] == "Conditional"
+
+        # Negative amounts are rejected before reaching the database.
+        years[1]["housing"] = "-1"
+        assert api.put(f"/api/schools/{school_id}/costs", headers=a, json={"years": years}).status_code == 422
+    finally:
+        # Deleting the school cascades to the offer and its costs.
+        assert api.delete(f"/api/schools/{school_id}", headers=a).status_code == 204

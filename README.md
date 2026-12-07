@@ -19,8 +19,8 @@ OfferCompare is an **educational planning tool**. All results are estimates base
 | 2 | Supabase schema, email/password auth, RLS | ✅ Done |
 | 3 | Law school management (CRUD) | ✅ Done |
 | 3.5 | Law school directory: search + autofill, school-color badges | ✅ Done |
-| 4 | Financial offer entry | ⏳ Next |
-| 5 | Python financial calculations | — |
+| 4 | Financial offer entry (scholarship details, Year 1–3 costs) | ✅ Done |
+| 5 | Python financial calculations | ⏳ Next |
 | 6 | Side-by-side comparison | — |
 | 7 | Scholarship scenarios | — |
 | 8 | Testing and refinement | — |
@@ -94,12 +94,14 @@ Vercel also offers **Services** (one project, `vercel.json` routes `/api/*` to P
 offercompare/
 ├── frontend/                  Next.js app (Vercel project #1)
 │   ├── app/                   Routes: /, /login, /register, /dashboard, /settings,
-│   │                          /schools/new, /schools/[schoolId], /schools/[schoolId]/edit, 404, errors
+│   │                          /schools/new, /schools/[schoolId], /schools/[schoolId]/edit,
+│   │                          /schools/[schoolId]/offer, 404, errors
 │   ├── proxy.ts               Runs before each request: refreshes session, guards private pages
 │   ├── components/
 │   │   ├── layout/            SiteHeader, SiteFooter ("Made for MIS 325.")
 │   │   ├── auth/              LoginForm, RegisterForm, SignOutButton, FormField
 │   │   ├── dashboard/         DashboardView, DashboardCard
+│   │   ├── offers/            OfferEditor (offer + Year 1–3 costs form), OfferSummary (detail page)
 │   │   ├── schools/           SchoolForm, SchoolCard, SchoolDetail, EditSchool, StatusBadge,
 │   │   │                      SchoolBadge (monogram), DirectoryCombobox (searchable picker)
 │   │   ├── status/            ApiStatus (health check)
@@ -108,8 +110,9 @@ offercompare/
 │   │   ├── api/client.ts      The single place that calls FastAPI (adds Bearer token)
 │   │   ├── api/schools.ts     Typed school/dashboard API functions
 │   │   ├── api/directory.ts   Typed directory search
+│   │   ├── api/offers.ts      Typed offer/costs API functions (money as strings)
 │   │   ├── badge.ts           Badge initials + WCAG contrast helpers
-│   │   ├── format.ts          Date and display formatting
+│   │   ├── format.ts          Date and money display formatting
 │   │   ├── supabase/          Browser client, server client, proxy session helper
 │   │   ├── auth.ts            getOptionalUser() / requireUser() for Server Components
 │   │   └── validation.ts      Email, password and safe-redirect checks
@@ -120,10 +123,11 @@ offercompare/
 │   │   ├── main.py            FastAPI app, CORS, error handler
 │   │   ├── config.py          Settings from environment variables
 │   │   ├── security/auth.py   Verifies Supabase JWTs (JWKS, ES256)
-│   │   ├── models/            Pydantic schemas (validation): schools.py, directory.py
+│   │   ├── models/            Pydantic schemas (validation): schools.py, directory.py, offers.py
 │   │   ├── services/          supabase_service.py (per-request client), school_service.py (CRUD),
-│   │   │                      directory_service.py (search), db_errors.py (safe error messages)
-│   │   └── routers/           health.py, me.py, schools.py, directory.py
+│   │   │                      offer_service.py (offer/costs upserts), directory_service.py (search),
+│   │   │                      db_errors.py (safe error messages)
+│   │   └── routers/           health.py, me.py, schools.py, offers.py, directory.py
 │   ├── scripts/               build_directory_seed.py (CSV → seed SQL)
 │   ├── tests/                 pytest unit tests + tests/integration (live Supabase)
 │   ├── requirements.txt       Runtime deps (installed by Vercel)
@@ -204,7 +208,7 @@ Backend **live** integration tests. These run against the Supabase project in `b
 cd backend && source .venv/bin/activate && RUN_LIVE_TESTS=1 pytest tests/integration -v
 ```
 
-The live tests cover: sign-up returning a session with no email confirmation, password login, wrong passwords being rejected, FastAPI verifying real tokens, `/api/me`, users unable to read, update, delete or forge each other's rows, composite foreign keys, money/year constraints, cascade deletes, and sign-out revoking the refresh token.
+The live tests cover: sign-up returning a session with no email confirmation, password login, wrong passwords being rejected, FastAPI verifying real tokens, `/api/me`, users unable to read, update, delete or forge each other's rows, composite foreign keys, money/year constraints, cascade deletes, sign-out revoking the refresh token, and offer/cost saving through the API (exact cents, NULL vs $0, upserts, another user getting 404).
 
 Frontend (Vitest):
 
@@ -225,7 +229,7 @@ Visit each page and confirm the footer reads exactly `Made for MIS 325.`:
 - [ ] `/` homepage
 - [ ] `/login`, `/register`
 - [ ] `/dashboard`, `/settings`
-- [ ] `/schools/new`, `/schools/<id>`, `/schools/<id>/edit`
+- [ ] `/schools/new`, `/schools/<id>`, `/schools/<id>/edit`, `/schools/<id>/offer`
 - [ ] Compare, scenarios (later phases)
 - [ ] Any unknown URL (custom 404)
 
@@ -293,8 +297,14 @@ Interactive docs (when the backend is running): http://localhost:8000/api/docs. 
 | PATCH | `/api/schools/{id}` | Change only the fields sent | Sending `null` clears an optional field; name and status can't be cleared |
 | DELETE | `/api/schools/{id}` | Delete a school | `204`; its offer and annual costs are deleted too |
 | GET | `/api/dashboard` | Summary counts and the next 5 deposit deadlines | |
+| GET | `/api/schools/{id}/offer` | The school's offer | `null` if none entered yet; `404` if the school isn't yours |
+| PUT | `/api/schools/{id}/offer` | Create or replace the offer | Whole offer replaced; GPA 0–4.33; deposit ≥ 0 |
+| GET | `/api/schools/{id}/costs` | Years 1–3 of costs and aid | Always 3 years; unknown amounts are `null`; `saved` is false until first save |
+| PUT | `/api/schools/{id}/costs` | Create or replace all three years | Body `{"years": [3 entries]}`; saved in one statement; `409` if no offer yet |
 | GET | `/api/directory?q=&country=` | Search the law school directory (max 25, A–Z) | Every word in `q` must match name, abbreviation, university, city or state/province; accents ignored. `country` is `US` or `CA` |
 | GET | `/api/directory/{id}` | One directory entry | `404` if unknown |
+
+**Money format.** Amounts are sent and returned as strings with two decimals (`"60000.50"`), never as floating-point numbers. Inputs may include `$` and commas (`"$60,000"`). A blank or `null` amount means *unknown* and stays `null`; `"0"` means a confirmed $0. Negative amounts, more than two decimal places, and values above $9,999,999,999.99 are rejected with a `422` that names the field (e.g. `years.1.housing`).
 
 `POST`/`PATCH /api/schools` accept `directory_school_id` and `country`. An unknown directory ID returns `422`. School responses include `directory` (badge abbreviation and colors) when linked.
 

@@ -8,6 +8,7 @@ import { deleteSchool, getSchool, type School } from "@/lib/api/schools";
 import { formatDate, formatLocation } from "@/lib/format";
 import SchoolBadge from "@/components/schools/SchoolBadge";
 import StatusBadge from "@/components/schools/StatusBadge";
+import OfferSummary from "@/components/offers/OfferSummary";
 import ConfirmDeleteDialog from "@/components/ui/ConfirmDeleteDialog";
 import ErrorMessage from "@/components/ui/ErrorMessage";
 import LoadingState from "@/components/ui/LoadingState";
@@ -22,6 +23,7 @@ type State =
 const SAVED_MESSAGES: Record<string, string> = {
   created: "School added.",
   updated: "Changes saved.",
+  offer: "Offer and costs saved.",
 };
 
 export function SchoolNotFound() {
@@ -190,13 +192,7 @@ export default function SchoolDetail({ schoolId }: { schoolId: string }) {
         )}
       </section>
 
-      <section className="mt-6 rounded-xl border border-dashed border-slate-300 bg-white p-6">
-        <h2 className="font-semibold text-navy-900">Financial offer and costs</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Scholarship details and three-year cost estimates will be added here in the next
-          phase.
-        </p>
-      </section>
+      <OfferSummary schoolId={school.id} />
 
       <ConfirmDeleteDialog
         open={confirming}

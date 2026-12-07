@@ -4,7 +4,7 @@ A running record of what has been built, why, and how to pick the work back up.
 **Read this first**, then `README.md` (setup, architecture, API) and `PROJECT_SPEC.md` (requirements).
 Update this file at the end of every phase, in the same commit as the phase.
 
-_Last updated: 2026-12-06 (Phase 3.5 done; Phase 4 next)_
+_Last updated: 2026-12-06 (Phase 4 done; Phase 5 next)_
 
 ---
 
@@ -16,8 +16,8 @@ _Last updated: 2026-12-06 (Phase 3.5 done; Phase 4 next)_
 | 2 | Supabase schema + RLS, email/password auth, token verification | ✅ Done | `786f656` |
 | 3 | Law school CRUD, dashboard, delete dialog | ✅ Done | `389efa1` |
 | 3.5 | Law school directory (ABA + Canada) with autofill and color badges | ✅ Done | see git log |
-| 4 | Financial offer entry (scholarships, 3 years of costs) | ⏳ Next | — |
-| 5 | Python financial calculations (`Decimal`) | — | — |
+| 4 | Financial offer entry (scholarships, 3 years of costs) | ✅ Done | see git log |
+| 5 | Python financial calculations (`Decimal`) | ⏳ Next | — |
 | 6 | Side-by-side comparison (2–4 schools) | — | — |
 | 7 | Scholarship scenarios (A–D) | — | — |
 | 8 | Testing and refinement | — | — |
@@ -42,9 +42,9 @@ Test commands:
 
 | What | Command | Last result |
 |---|---|---|
-| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 68 passed |
-| Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 20 passed |
-| Frontend tests | `cd frontend && npm test` | 19 passed |
+| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 103 passed |
+| Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 21 passed |
+| Frontend tests | `cd frontend && npm test` | 23 passed |
 | Types / lint / build | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | clean |
 
 The live tests reuse two fictional accounts whose generated passwords live in the git-ignored `backend/.test-accounts.local.json`.
@@ -172,9 +172,34 @@ The live tests reuse two fictional accounts whose generated passwords live in th
 
 ---
 
-## 7. Next up: Phase 4 checklist (from PROJECT_SPEC §12–13)
-- [ ] Offer form: scholarship type (Guaranteed / Conditional / Other or Unknown), renewal conditions, min GPA, duration, deposit amount, notes.
-- [ ] Annual costs form for Years 1–3 (tuition, fees, housing, food, transportation, health insurance, other, scholarship, grants, personal contribution), with "Copy Year 1 to Years 2 and 3".
-- [ ] `GET/PUT /api/schools/{id}/offer` and `GET/PUT /api/schools/{id}/costs` (upsert; validate non-negative; keep NULL distinct from 0).
-- [ ] Show saved values on the school detail page; edit flow; persistence after logout.
-- [ ] Update the dashboard's "conditional scholarships" and "offers" counts (already wired to the `offers` table).
+### Phase 4 — Financial offer entry
+- **No new migration.** The Phase 2 `offers` and `annual_costs` tables already had every field and constraint needed.
+- **Backend**
+  - `models/offers.py`: `parse_money()` turns `"$60,000"`, `75000` or `"0.1"` into a `Decimal` quantized to cents. Blank → `None` (unknown), never 0. It rejects negatives, >2 decimals, NaN/Infinity, booleans, and values over NUMERIC(12,2). `parse_gpa()` accepts 0–4.33. Both have friendly messages.
+  - `OfferInput` (PUT replaces the whole offer; `extra="forbid"`); duration accepts `"2"` from a `<select>`. `CostsInput` must hold exactly Years 1, 2 and 3.
+  - `services/offer_service.py`: every call first runs `get_school()` (404 if not the user's). `upsert(on_conflict="school_id")` for the offer; one `upsert(on_conflict="offer_id,academic_year")` for all 3 years, so they save atomically. PUT costs before any offer → **409** "Save the scholarship details first."
+  - GET offer returns `null` (not 404) when none exists. GET costs always returns 3 years plus `saved`.
+  - Money goes out as JSON strings (`"60000.00"`). Postgres returns numbers as JSON floats; `Decimal(str(x))` keeps them exact up to 12 digits.
+  - The 422 error keys for nested costs look like `years.1.housing`; the frontend maps them to cell ids like `y2-housing`.
+- **Frontend**
+  - `/schools/[schoolId]/offer` → `OfferEditor`: radio cards for scholarship type, renewal conditions, GPA, duration, deposit, notes; a Year 1–3 cost table grouped Expenses / Gift aid / Your contribution; "Copy Year 1 to Years 2 and 3".
+  - Save sends PUT offer, then PUT costs. If the costs fail, the banner says the scholarship details were saved but the costs weren't. Focus moves to the first invalid field.
+  - Money inputs are `type="text" inputMode="decimal"` (so commas and cents work). The text is sent as typed; Python validates it.
+  - On phones (<640 px) each cost label sits on its own row above its three inputs. The row-header `<th>` stays in place at zero width with `sr-only` text. **Don't use `hidden` on it**: that shifts the cells left. Inputs are 16 px on phones to stop iOS zooming on focus.
+  - `OfferSummary` on the school page: an empty state with "Add offer and costs", or the offer details plus a read-only Year 1–3 table. "—" means unknown and "$0" means a confirmed zero. `lib/format.ts` `formatMoney()` formats the string without converting to a JS number.
+  - Dashboard: the offers and conditional counts already worked. The net-cost card hint now reads "Shown once net costs are calculated".
+- **Browser-verified (desktop and 375 px):**
+  - Added a fictional school and entered demo School A (tuition $60,000, other $20,000, scholarship $30,000, grants $0), using Copy Year 1.
+  - A −50 housing value was rejected next to the cell with focus moved to it; clearing it saved.
+  - The detail page shows the values; reopening the form reloads them; dashboard counts updated.
+  - **Bug found and fixed:** on phones the 65 px cells showed "60000" as "6000".
+  - Deleting the school cascaded (counts back to 0).
+- **Not verified by Claude:** persistence across sign-out and sign-in in the browser, because Claude doesn't type passwords. The live test proves the data is stored server-side under fresh logins.
+
+---
+
+## 7. Next up: Phase 5 checklist (from PROJECT_SPEC §9)
+- [ ] `backend/app/services/calculations.py` (pure functions, `Decimal`): `calculate_annual_expenses()`, `calculate_gift_aid()`, `calculate_annual_net_cost()` = max(0, expenses − gift aid), `calculate_annual_funding_gap()` = max(0, net − personal contribution), `calculate_three_year_totals()`.
+- [ ] Missing values must be explicit, never silently 0. For example, return the total plus a list of missing fields, or `None` with a reason.
+- [ ] `GET /api/schools/{id}/summary`; show totals on the school page (replace the "will be calculated" notes in `OfferSummary` and `OfferEditor`); fill `lowest_three_year_net_cost` on the dashboard.
+- [ ] pytest: demo School A ($80k expenses, $50k net per year, $150k over three years), School B ($165k), zero and full-tuition scholarships, missing values, decimal precision. Add an estimates disclaimer.

@@ -27,3 +27,24 @@ export function formatLocation(city: string | null, state: string | null): strin
   const parts = [city, state].filter(Boolean);
   return parts.length ? parts.join(", ") : null;
 }
+
+/**
+ * Format a money string from the API ("60000.50") for display ("$60,000.50").
+ * Works on the text directly (no JavaScript number), so cents are exact.
+ * null means "not entered yet" and shows as a dash; "0.00" shows as "$0".
+ */
+export function formatMoney(amount: string | null | undefined): string {
+  if (amount === null || amount === undefined || amount === "") return "—";
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(amount.trim());
+  if (!match) return amount;
+  const [, whole, cents = ""] = match;
+  const withCommas = whole.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const paddedCents = cents.padEnd(2, "0");
+  return `$${withCommas}${paddedCents === "00" ? "" : `.${paddedCents}`}`;
+}
+
+/** Show a saved money value in an input: "60000.00" becomes "60000"; null becomes "". */
+export function moneyForInput(amount: string | null | undefined): string {
+  if (!amount) return "";
+  return amount.endsWith(".00") ? amount.slice(0, -3) : amount;
+}

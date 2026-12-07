@@ -7,6 +7,7 @@ It supports only the query-builder calls our services use:
     db.table(name).update(dict).eq(col, val).execute()
     db.table(name).delete().eq(col, val).execute()
     db.table(name).select(...).ilike(col, "%word%").limit(n).execute()
+    db.table(name).upsert(dict_or_list, on_conflict="col1,col2").execute()
 
 Row Level Security is NOT simulated here (that's covered by the live
 integration tests against real Supabase).
@@ -42,6 +43,11 @@ class Query:
 
     def insert(self, payload: dict):
         self.op, self.payload = "insert", payload
+        return self
+
+    def upsert(self, payload: dict | list[dict], *, on_conflict: str = "", **_kwargs):
+        self.op, self.payload = "upsert", payload
+        self.conflict_columns = [c.strip() for c in on_conflict.split(",") if c.strip()]
         return self
 
     def update(self, payload: dict):
@@ -91,6 +97,22 @@ class Query:
             }
             rows.append(row)
             return Result([dict(row)])
+
+        if self.op == "upsert":
+            payloads = self.payload if isinstance(self.payload, list) else [self.payload]
+            saved = []
+            for item in payloads:
+                existing = next(
+                    (r for r in rows if all(str(r.get(c)) == str(item[c]) for c in self.conflict_columns)),
+                    None,
+                )
+                if existing:
+                    existing.update(item, updated_at=now)
+                else:
+                    existing = {"id": str(uuid.uuid4()), **item, "created_at": now, "updated_at": now}
+                    rows.append(existing)
+                saved.append(dict(existing))
+            return Result(saved)
 
         matched = [r for r in rows if self._matches(r)]
         if self.op == "update":

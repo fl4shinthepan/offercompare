@@ -133,7 +133,11 @@ export default function DashboardView() {
             <DashboardCard
               label="Lowest 3-year net cost"
               value={state.summary.lowest_three_year_net_cost ?? "—"}
-              hint="Appears after you enter costs"
+              hint={
+                state.summary.lowest_three_year_net_cost
+                  ? undefined
+                  : "Shown once net costs are calculated"
+              }
             />
           </section>
 
