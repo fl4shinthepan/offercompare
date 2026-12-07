@@ -35,3 +35,24 @@ def test_seed_migration_matches_csv(rows):
     assert SQL_PATH.read_text(encoding="utf-8") == build_sql(rows), (
         "Seed SQL is out of date. Run: python -m scripts.build_directory_seed"
     )
+
+
+# Colors that mean "we don't actually know this school's colors".
+DEFAULT_COLORS = {"#1E3A5F", "#0F766E"}  # the app's own navy / teal
+PLACEHOLDER_COLORS = {"#0000FF", "#FF0000", "#00FF00", "#FFFF00", "#FF00FF", "#00FFFF"}
+
+
+def test_verified_rows_use_real_school_colors(rows):
+    bad = []
+    for r in rows:
+        if r["colors_verified"] != "true":
+            continue
+        colors = {r["primary_color"].upper(), r["secondary_color"].upper()}
+        if colors & DEFAULT_COLORS or colors & PLACEHOLDER_COLORS:
+            bad.append(f'{r["name"]}: {sorted(colors)}')
+    assert bad == [], "Verified rows with default/placeholder colors:\n" + "\n".join(bad)
+
+
+def test_verified_rows_cite_a_source(rows):
+    missing = [r["name"] for r in rows if r["colors_verified"] == "true" and not r["source_url"]]
+    assert missing == []

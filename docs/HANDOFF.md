@@ -42,7 +42,7 @@ Test commands:
 
 | What | Command | Last result |
 |---|---|---|
-| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 66 passed |
+| Backend unit tests | `cd backend && .venv/bin/pytest -q` | 68 passed |
 | Live Supabase tests | `cd backend && RUN_LIVE_TESTS=1 .venv/bin/pytest tests/integration -q` | 20 passed |
 | Frontend tests | `cd frontend && npm test` | 19 passed |
 | Types / lint / build | `cd frontend && npx tsc --noEmit && npm run lint && npm run build` | clean |
@@ -140,7 +140,14 @@ The live tests reuse two fictional accounts whose generated passwords live in th
 - **Sources:**
   - The U.S. list is from Wikipedia's ABA-accredited tables, because abaforlawstudents/ABA pages return 403 to automated fetches.
   - The Canadian list is from the Federation of Law Societies approved-programs PDF (Nov 2026) plus Wikipedia, for the civil-law faculties.
-  - Colors are from university brand guides or Wikipedia infobox and college-color data. 17 rows have `colors_verified=false`: some use the app's navy/teal defaults, others third-party colors.
+  - Colors are from university brand guides or Wikipedia infobox and college-color data.
+  - **Color fix pass (2026-12-06, user-approved):** 21 rows were corrected.
+    - 17 had been unverified: navy/teal defaults or third-party colors.
+    - 2 were placeholders still marked verified: UNT Dallas `#0000FF` and New Brunswick `#FF0000`.
+    - 2 were approximations: Thurgood Marshall and Capital.
+    - The new colors come from each school's brand guide, its own site CSS, or its logo SVG; `source_url` records which.
+    - All 221 rows are now `colors_verified=true`.
+    - `tests/test_directory_data.py` now fails if a verified row uses the app's default colors or a pure placeholder color, or lacks a `source_url`.
 - **Data decisions:**
   - Golden Gate is excluded (its ABA program is closing).
   - Penn State has one entry, "Penn State Dickinson Law".
